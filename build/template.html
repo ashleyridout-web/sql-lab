@@ -1,0 +1,542 @@
+<title>SQL Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: three columns on wide screens (levels | workspace | schema), stacked on phones. Console-meets-ledger. */
+:root{
+  --bg:#f2f5f3; --panel:#ffffff; --sunk:#eaf0ed; --ink:#14201b; --muted:#5a6a63; --line:#d6dfda;
+  --accent:#0d7a62; --accent-ink:#ffffff; --accent-soft:#d7efe7; --amber:#a8690a; --amber-soft:#fbefd9;
+  --ok:#1b7c45; --ok-soft:#dcf2e4; --err:#b23a3a; --err-soft:#f8e1e1; --code:#eef3f0; --kw:#0b6b8a; --str:#9a4d12;
+  --f-head:"Montserrat",system-ui,sans-serif; --f-body:"Work Sans",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1412; --panel:#151d1a; --sunk:#111816; --ink:#e3ebe7; --muted:#93a39b; --line:#25312c;
+  --accent:#3cc29f; --accent-ink:#06231b; --accent-soft:#163a30; --amber:#e3a63c; --amber-soft:#3a2c12;
+  --ok:#53c985; --ok-soft:#153526; --err:#f07c7c; --err-soft:#3d1a1a; --code:#101815; --kw:#6cc4e0; --str:#e9a36a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1412; --panel:#151d1a; --sunk:#111816; --ink:#e3ebe7; --muted:#93a39b; --line:#25312c;
+  --accent:#3cc29f; --accent-ink:#06231b; --accent-soft:#163a30; --amber:#e3a63c; --amber-soft:#3a2c12;
+  --ok:#53c985; --ok-soft:#153526; --err:#f07c7c; --err-soft:#3d1a1a; --code:#101815; --kw:#6cc4e0; --str:#e9a36a; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--ink)}
+body{font-family:var(--f-body);font-size:15px;line-height:1.55}
+h1,h2,h3,h4{font-family:var(--f-head);line-height:1.2;text-wrap:balance;margin:0}
+code,pre,textarea,.mono{font-family:var(--f-mono)}
+code{background:var(--code);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:.88em}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:13px;margin:0}
+pre code{border:0;padding:0;background:none}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px;max-width:1500px;margin:0 auto}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:18px 14px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.brand h1{font-size:24px;font-weight:800;letter-spacing:-.01em}
+.brand h1 span{color:var(--accent)}
+.brand p{margin:0;color:var(--muted);font-size:13px}
+.meter{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.bar{width:140px;height:8px;border-radius:99px;background:var(--sunk);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0}
+.grid{display:grid;grid-template-columns:250px minmax(0,1fr) 290px;gap:20px;align-items:start}
+@media (max-width:1180px){.grid{grid-template-columns:230px minmax(0,1fr)}.schema{grid-column:2}}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.schema{grid-column:auto}}
+/* nav */
+nav.levels{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;gap:2px;max-height:calc(100vh - 40px);overflow:auto}
+@media (max-width:760px){nav.levels{position:static;max-height:none}}
+.navlabel{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:10px 8px 4px;font-weight:600}
+.lv{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:7px 8px;color:var(--ink)}
+.lv:hover{background:var(--panel);border-color:var(--line)}
+.lv.on{background:var(--panel);border-color:var(--accent)}
+.lv .num{font-family:var(--f-mono);font-size:12px;color:var(--muted);text-align:center}
+.lv .t{font-weight:600;font-size:14px;line-height:1.25}
+.lv .s{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
+.chip{font-family:var(--f-mono);font-size:11px;padding:1px 6px;border-radius:99px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.chip.done{background:var(--ok-soft);color:var(--ok)}
+.chip.part{background:var(--accent-soft);color:var(--accent)}
+.navsel{display:none}
+@media (max-width:760px){nav.levels .lv,nav.levels .navlabel{display:none}.navsel{display:block;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}}
+/* main */
+main{min-width:0;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.lvhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.eyebrow{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:600}
+.lvhead h2{font-size:26px;font-weight:800;margin-top:4px}
+details.learn{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}
+details.learn summary{cursor:pointer;font-weight:600;padding:6px 0;color:var(--accent);list-style:none}
+details.learn summary::before{content:"+ ";font-family:var(--f-mono)}
+details.learn[open] summary::before{content:"\2212 "}
+.lesson{max-width:72ch;display:flex;flex-direction:column;gap:10px}
+.lesson p,.lesson ul,.lesson ol{margin:0}
+.lesson h4{font-size:15px;margin-top:8px}
+table.ref{border-collapse:collapse;font-size:13.5px;width:100%}
+table.ref th,table.ref td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+table.ref th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+ol.flow{padding-left:22px}
+.tasks{display:flex;gap:6px;flex-wrap:wrap}
+.tk{font-family:var(--f-mono);font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 10px;display:flex;gap:6px;align-items:center}
+.tk.on{border-color:var(--accent);background:var(--accent-soft)}
+.tk .dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.tk.solved .dot{background:var(--ok)}
+.ask{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:start}
+.avatar{width:38px;height:38px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-family:var(--f-head);font-weight:700;font-size:14px;grid-row:span 2}
+.ask .who{font-size:13px;color:var(--muted)}
+.ask .who b{color:var(--ink);font-weight:600}
+.ask .msg{font-size:16px;max-width:72ch}
+.solvedtag{font-size:12px;color:var(--ok);font-weight:600;margin-left:6px}
+.editor{display:flex;flex-direction:column;gap:10px}
+textarea#sql{width:100%;min-height:150px;resize:vertical;background:var(--code);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.6;tab-size:2}
+textarea#sql:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:8px 14px;font-weight:600;font-size:14px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.ghost{background:none}
+.btn.hint{color:var(--amber);border-color:var(--amber)}
+.btn[disabled]{opacity:.5;cursor:default}
+.kbd{font-size:12px;color:var(--muted);margin-left:auto}
+.feedback{border-radius:10px;padding:12px 14px;font-size:14.5px;display:flex;flex-direction:column;gap:6px}
+.feedback.ok{background:var(--ok-soft);color:var(--ink);border:1px solid var(--ok)}
+.feedback.ok b{color:var(--ok)}
+.feedback.err{background:var(--err-soft);border:1px solid var(--err)}
+.feedback.err b{color:var(--err)}
+.feedback.info{background:var(--sunk);border:1px solid var(--line)}
+.feedback.hintbox{background:var(--amber-soft);border:1px solid var(--amber)}
+.feedback.hintbox b{color:var(--amber)}
+.why{font-size:13.5px;color:var(--muted)}
+.result{display:flex;flex-direction:column;gap:6px}
+.resmeta{font-size:12.5px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap}
+.tablewrap{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table.res{border-collapse:collapse;font-family:var(--f-mono);font-size:12.5px;width:max-content;min-width:100%}
+table.res th{position:sticky;top:0;background:var(--sunk);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap}
+table.res td{padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+table.res td.n{text-align:right}
+table.res td.null{color:var(--muted);font-style:italic}
+table.res tr:last-child td{border-bottom:0}
+/* Sam */
+.sam h3{font-size:16px}
+.sam .intro{font-size:13.5px;color:var(--muted);margin:4px 0 10px}
+.chat{display:flex;flex-direction:column;gap:10px;margin:10px 0}
+.bubble{border-radius:10px;padding:10px 12px;font-size:14.5px;max-width:72ch;display:flex;flex-direction:column;gap:8px}
+.bubble p{margin:0}
+.bubble.me{align-self:flex-end;background:var(--accent-soft)}
+.bubble.sam{background:var(--sunk);border:1px solid var(--line)}
+.bubble pre{font-size:12.5px}
+.compose{display:flex;gap:8px}
+.compose input{flex:1;min-width:0;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit}
+/* schema */
+aside.schema{display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 40px);overflow:auto}
+@media (max-width:1180px){aside.schema{position:static;max-height:none}}
+.tbl{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.tbl header{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--sunk);border-bottom:1px solid var(--line)}
+.tbl header b{font-family:var(--f-mono);font-size:13px}
+.tbl header button{border:0;background:none;color:var(--accent);font-size:12px;font-weight:600;padding:2px 4px}
+.cols{display:flex;flex-direction:column;padding:4px 0}
+.col{display:flex;justify-content:space-between;gap:8px;border:0;background:none;color:var(--ink);text-align:left;padding:2px 10px;font-family:var(--f-mono);font-size:12.5px}
+.col:hover{background:var(--accent-soft)}
+.col span{color:var(--muted);font-size:11px}
+.small{font-size:12.5px;color:var(--muted)}
+.links{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.banner{border:1px solid var(--amber);background:var(--amber-soft);border-radius:10px;padding:10px 14px;font-size:14px}
+.loading{padding:40px 0;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.feedback,.bubble{animation:in .18s ease-out}@keyframes in{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><h1>SQL<span>.</span>Lab</h1><p>Real CRM requests against Rooted's customer database. Follows SQLBolt lesson by lesson.</p></div>
+    <div class="meter"><span id="progText">0 of 0 solved</span><div class="bar"><i id="progBar"></i></div></div>
+  </header>
+  <div id="engineNote" class="banner" hidden></div>
+  <div class="grid">
+    <nav class="levels" id="nav" aria-label="Levels"></nav>
+    <main id="main"><div class="card loading">Loading the database engine…</div></main>
+    <aside class="schema" id="schema"></aside>
+  </div>
+</div>
+
+<script type="text/plain" id="seed">__SEED__</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+<script>
+window.addEventListener("error",e=>{const n=document.getElementById("engineNote");if(n&&!n.dataset.fatal){n.hidden=false;n.textContent="Something broke on the page: "+(e.message||e);}});
+/*__COMPARE__*/
+const LEVELS = /*__CONTENT__*/;
+const TASKS = LEVELS.flatMap(l => l.tasks.map(t => Object.assign(t, { level: l.id })));
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ls = { get(k, d) { try { const v = localStorage.getItem("sqllab:" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("sqllab:" + k, JSON.stringify(v)); } catch (e) {} } };
+
+/* ---------- state ---------- */
+let P = ls.get("progress", { solved: {} });          // {solved:{taskId:{at, sql}}}
+let cur = ls.get("cur", { level: "l1", task: "1.1" });
+let drafts = ls.get("drafts", {});
+let hintsShown = {};       // taskId -> number shown
+let lastRun = {};          // taskId -> summary for Sam
+const chats = {};          // taskId -> [{role, content}]
+let DB = null, SAMPLE = null, ENGINE = null;
+
+/* ---------- engine ---------- */
+async function initEngine() {
+  const seed = $("seed").textContent;
+  try {
+    const SQL = await initSqlJs({ locateFile: f => f });
+    const base = new SQL.Database(); base.run(seed);
+    const bytes = base.export(); base.close();
+    ENGINE = {
+      kind: "sqlite",
+      run(sql) {
+        const db = new SQL.Database(bytes);
+        try { const sets = db.exec(sql); return { sets, changes: db.getRowsModified(), db }; }
+        catch (e) { db.close(); throw e; }
+      },
+      fresh() { return new SQL.Database(bytes); }
+    };
+    return;
+  } catch (e) { console.warn("sql.js failed", e); }
+  const n = $("engineNote"); n.hidden = false; n.dataset.fatal = 1;
+  n.textContent = "The SQL engine couldn't start in this browser view. Try opening the lab in a full browser tab, or reload the page.";
+  throw new Error("no engine");
+}
+function lastSet(sets) { return sets && sets.length ? sets[sets.length - 1] : null; }
+function runTask(t, sql) {
+  // returns array of result sets to compare (select: the last result; write: each check query)
+  const r = ENGINE.run(sql);
+  try {
+    if (t.kind === "write") return t.check.map(c => { try { return lastSet(r.db.exec(c)); } catch (e) { return { error: e.message }; } });
+    return [lastSet(r.sets)];
+  } finally { r.db.close(); }
+}
+
+/* ---------- progress sync ---------- */
+async function initCaps() {
+  if (!window.claude || !window.claude.use) return;
+  try {
+    const db = await window.claude.use("db");
+    if (db) {
+      DB = db;
+      const snap = await Promise.race([db.doc("progress/main").get(), new Promise((_, r) => setTimeout(() => r(0), 10000))]);
+      const remote = snap && snap.exists ? JSON.parse(JSON.stringify(snap.data())) : null;
+      if (remote && remote.solved) {
+        let changed = false;
+        for (const [k, v] of Object.entries(P.solved)) if (!remote.solved[k]) { remote.solved[k] = v; changed = true; }
+        P = remote; ls.set("progress", P);
+        if (changed) saveRemote();
+        renderNav(); renderMain();
+      } else if (Object.keys(P.solved).length) saveRemote();
+    }
+  } catch (e) { console.warn("db", e); }
+  try { SAMPLE = await window.claude.use("sample"); } catch (e) { SAMPLE = null; }
+  renderSam();
+}
+let saveTimer = null;
+function saveRemote() { if (!DB) return; clearTimeout(saveTimer); saveTimer = setTimeout(() => { DB.doc("progress/main").set(JSON.parse(JSON.stringify(P))).catch(e => console.warn(e)); }, 400); }
+function markSolved(t, sql) { if (!P.solved[t.id]) { P.solved[t.id] = { at: new Date().toISOString(), sql }; ls.set("progress", P); saveRemote(); } }
+
+/* ---------- rendering ---------- */
+const lvOf = id => LEVELS.find(l => l.id === id);
+const taskOf = id => TASKS.find(t => t.id === id);
+function lvCount(l) { return l.tasks.filter(t => P.solved[t.id]).length; }
+function renderProgress() {
+  const n = TASKS.filter(t => P.solved[t.id]).length;
+  $("progText").textContent = `${n} of ${TASKS.length} solved`;
+  $("progBar").style.width = (100 * n / TASKS.length) + "%";
+}
+function renderNav() {
+  renderProgress();
+  const item = l => { const c = lvCount(l), all = l.tasks.length; const cls = c === all ? "done" : c ? "part" : "";
+    return `<button class="lv ${cur.level === l.id ? "on" : ""}" data-lv="${l.id}"><span class="num">${l.n}</span><span class="t">${esc(l.title)}<span class="s">${esc(l.bolt)} · ${esc(l.short)}</span></span><span class="chip ${cls}">${c}/${all}</span></button>`; };
+  const extra = [["scratch", "Scratchpad", "Free queries, no task"], ["cheat", "Cheat sheet", "All the syntax on one page"]];
+  $("nav").innerHTML = `<select class="navsel" id="navsel" aria-label="Choose a level">${LEVELS.map(l => `<option value="${l.id}" ${cur.level === l.id ? "selected" : ""}>${l.n}. ${esc(l.title)} (${esc(l.bolt)}) ${lvCount(l)}/${l.tasks.length}</option>`).join("")}${extra.map(x => `<option value="${x[0]}" ${cur.level === x[0] ? "selected" : ""}>${x[1]}</option>`).join("")}</select>
+  <div class="navlabel">Levels, matched to SQLBolt</div>${LEVELS.filter(l => l.n <= 13).map(item).join("")}
+  <div class="navlabel">After SQLBolt</div>${LEVELS.filter(l => l.n > 13).map(item).join("")}
+  <div class="navlabel">Tools</div>${extra.map(x => `<button class="lv ${cur.level === x[0] ? "on" : ""}" data-lv="${x[0]}"><span class="num">·</span><span class="t">${x[1]}<span class="s">${x[2]}</span></span><span></span></button>`).join("")}`;
+}
+$("nav").addEventListener("click", e => { const b = e.target.closest("[data-lv]"); if (b) goLevel(b.dataset.lv); });
+$("nav").addEventListener("change", e => { if (e.target.id === "navsel") goLevel(e.target.value); });
+function goLevel(id) {
+  saveDraft();
+  if (id === "scratch" || id === "cheat") { cur = { level: id, task: null }; }
+  else { const l = lvOf(id); const firstOpen = l.tasks.find(t => !P.solved[t.id]) || l.tasks[0]; cur = { level: id, task: firstOpen.id }; }
+  ls.set("cur", cur); renderNav(); renderMain(); window.scrollTo({ top: 0 });
+}
+function goTask(id) { saveDraft(); cur.task = id; ls.set("cur", cur); renderNav(); renderMain(); }
+
+function renderMain() {
+  if (cur.level === "scratch") return renderScratch();
+  if (cur.level === "cheat") return renderCheat();
+  const l = lvOf(cur.level) || LEVELS[0]; const t = taskOf(cur.task) || l.tasks[0]; cur.task = t.id;
+  const openLearn = lvCount(l) === 0;
+  const initials = t.from.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+  $("main").innerHTML = `
+  <section class="card">
+    <div class="lvhead"><div><div class="eyebrow">Level ${l.n} · ${esc(l.bolt)} on SQLBolt</div><h2>${esc(l.title)}</h2></div><span class="chip ${lvCount(l) === l.tasks.length ? "done" : "part"}">${lvCount(l)} of ${l.tasks.length} done</span></div>
+    <details class="learn" ${openLearn ? "open" : ""}><summary>The lesson in plain English</summary><div class="lesson">${l.learn}</div></details>
+  </section>
+  <div class="tasks" role="tablist">${l.tasks.map(x => `<button class="tk ${x.id === t.id ? "on" : ""} ${P.solved[x.id] ? "solved" : ""}" data-tk="${x.id}" role="tab" aria-selected="${x.id === t.id}"><span class="dot"></span>${x.id}</button>`).join("")}</div>
+  <section class="card editor">
+    <div class="ask"><div class="avatar" aria-hidden="true">${initials}</div><div class="who">Message from <b>${esc(t.from)}</b>${P.solved[t.id] ? `<span class="solvedtag">Solved</span>` : ""}</div><div class="msg">${esc(t.ask)}</div></div>
+    <textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your SQL" placeholder="Write your query here. Ctrl+Enter runs it.">${esc(drafts[t.id] ?? "")}</textarea>
+    <div class="btns">
+      <button class="btn" id="runBtn">Run</button>
+      <button class="btn primary" id="checkBtn">Check answer</button>
+      <button class="btn hint" id="hintBtn">Hint</button>
+      <button class="btn ghost" id="ansBtn">Show answer</button>
+      <span class="kbd">Ctrl+Enter run · Ctrl+Shift+Enter check</span>
+    </div>
+    <div id="hints"></div>
+    <div id="fb"></div>
+    <div class="result" id="out"></div>
+  </section>
+  <section class="card sam" id="sam"></section>`;
+  $("main").querySelector(".tasks").addEventListener("click", e => { const b = e.target.closest("[data-tk]"); if (b) goTask(b.dataset.tk); });
+  wireEditor(t);
+  renderHints(t);
+  renderSam();
+}
+
+function wireEditor(t) {
+  const ta = $("sql");
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.shiftKey ? doCheck(t) : doRun(t); }
+    else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText("  ", s, ta.selectionEnd, "end"); }
+  });
+  ta.addEventListener("input", () => { drafts[t.id] = ta.value; clearTimeout(ta._t); ta._t = setTimeout(() => ls.set("drafts", drafts), 400); });
+  $("runBtn").onclick = () => doRun(t);
+  $("checkBtn").onclick = () => doCheck(t);
+  $("hintBtn").onclick = () => { hintsShown[t.id] = Math.min((hintsShown[t.id] || 0) + 1, t.hints.length); renderHints(t); };
+  $("ansBtn").onclick = () => showAnswer(t);
+}
+function saveDraft() { const ta = $("sql"); if (ta && cur.task) { drafts[cur.task] = ta.value; ls.set("drafts", drafts); } }
+function renderHints(t) {
+  const n = hintsShown[t.id] || 0, box = $("hints"), btn = $("hintBtn");
+  if (btn) { btn.disabled = n >= t.hints.length; btn.textContent = n ? `Hint (${t.hints.length - n} left)` : `Hint`; }
+  if (!box) return;
+  box.innerHTML = n ? `<div class="feedback hintbox">${t.hints.slice(0, n).map((h, i) => `<div><b>Hint ${i + 1}.</b> ${fmtInline(h)}</div>`).join("")}</div>` : "";
+}
+function showAnswer(t) {
+  $("hints").innerHTML = `<div class="feedback hintbox"><div><b>One way to write it</b> (there are often others):</div><pre>${hl(pretty(t.sol))}</pre><div class="why">Type it out yourself rather than pasting. Typing it is how it sticks.</div></div>`;
+}
+const fmtInline = s => esc(s).replace(/(SELECT|FROM|WHERE|JOIN|LEFT JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|OFFSET|IS NULL|IS NOT NULL|COUNT\([^)]*\)|SUM\(CASE[^"]*?END\)|SUM\([^)]*\)|COALESCE\([^)]*\)|ROUND\([^)]*\)|SUBSTR\([^)]*\)|DATE\([^)]*\)|JULIANDAY\([^)]*\)|CAST\([^)]*\)|LOWER\([^)]*\)|IN \([^)]*\)|BETWEEN [^ ]+ AND [^ ,.]+|LIKE &#39;[^&]*&#39;|\|\||!=|&lt;&gt;)/g, "<code>$1</code>");
+
+function pretty(sql) {
+  return sql.replace(/\s+(FROM|WHERE|LEFT JOIN|JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|SET|VALUES)\s/g, "\n$1 ").replace(/\s+(AND)\s/g, "\n  $1 ").replace(/^(SELECT .{60,}?), /m, "$1,\n  ");
+}
+function hl(sql) {
+  return esc(sql).replace(/('[^']*')/g, '<span style="color:var(--str)">$1</span>')
+    .replace(/\b(SELECT|DISTINCT|FROM|WHERE|AND|OR|NOT|IN|LIKE|BETWEEN|IS|NULL|JOIN|LEFT|INNER|ON|AS|GROUP BY|HAVING|ORDER BY|ASC|DESC|LIMIT|OFFSET|CASE|WHEN|THEN|ELSE|END|INSERT INTO|VALUES|UPDATE|SET|DELETE|CREATE TABLE|ALTER TABLE|ADD COLUMN|DROP TABLE|EXISTS|COUNT|SUM|AVG|MIN|MAX|ROUND|COALESCE|SUBSTR|JULIANDAY|DATE|CAST|INTEGER|TEXT|LOWER)\b/g, '<span style="color:var(--kw);font-weight:600">$1</span>');
+}
+
+function fmtCell(v) {
+  if (v === null || v === undefined) return `<td class="null">NULL</td>`;
+  if (typeof v === "number") return `<td class="n">${Number.isInteger(v) ? v : Math.round(v * 100) / 100}</td>`;
+  return `<td>${esc(v)}</td>`;
+}
+function tableHTML(set, max = 200) {
+  if (!set) return "";
+  const rows = set.values.slice(0, max);
+  return `<div class="tablewrap"><table class="res"><thead><tr>${set.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(fmtCell).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function showResult(set, extra = "") {
+  const out = $("out");
+  if (!set) { out.innerHTML = extra ? `<div class="resmeta">${extra}</div>` : ""; return; }
+  const n = set.values.length;
+  out.innerHTML = `<div class="resmeta"><span>${n} row${n === 1 ? "" : "s"} · ${set.columns.length} column${set.columns.length === 1 ? "" : "s"}</span>${n > 200 ? "<span>showing the first 200</span>" : ""}${extra ? `<span>${extra}</span>` : ""}</div>${tableHTML(set)}`;
+}
+function friendlyError(msg) {
+  const m = String(msg).replace(/^Error:\s*/, "");
+  const tips = [
+    [/no such column: (\S+)/, (x) => `There's no column called <code>${esc(x[1])}</code> in the tables you've used. Check the spelling in the Schema panel, and whether it lives on a different table you haven't joined.`],
+    [/no such table: (\S+)/, (x) => `There's no table called <code>${esc(x[1])}</code>. The tables are customers, orders, campaigns and email_events.`],
+    [/ambiguous column name: (\S+)/, (x) => `<code>${esc(x[1])}</code> exists in more than one of your tables. Say which one, like <code>c.${esc(x[1].split(".").pop())}</code>.`],
+    [/near "(.*?)": syntax error/, (x) => `SQL got confused near <code>${esc(x[1])}</code>. Look just before that word: a missing comma, an extra comma, a missing quote, or clauses in the wrong order (SELECT, FROM, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT).`],
+    [/incomplete input/, () => `The query ends too early. Usually an unclosed bracket or quote.`],
+    [/misuse of aggregate/, () => `You've used COUNT/SUM/AVG somewhere it can't go, often in WHERE. Filter on aggregates with HAVING instead.`],
+    [/a GROUP BY clause is required before HAVING/, () => `HAVING filters groups, so it needs a GROUP BY first.`],
+  ];
+  for (const [re, f] of tips) { const x = m.match(re); if (x) return { raw: m, nice: f(x) }; }
+  return { raw: m, nice: "" };
+}
+function doRun(t) {
+  const sql = $("sql").value.trim(); if (!sql) return;
+  let r;
+  try { r = ENGINE.run(sql); }
+  catch (e) { const f = friendlyError(e.message); $("fb").innerHTML = `<div class="feedback err"><div><b>Error:</b> <span class="mono">${esc(f.raw)}</span></div>${f.nice ? `<div>${f.nice}</div>` : ""}</div>`; showResult(null); lastRun[t.id] = { sql, error: f.raw }; return; }
+  const set = lastSet(r.sets); r.db.close();
+  const changed = !set || /^\s*(insert|update|delete|create|alter|drop)/i.test(sql.split(";").filter(s => s.trim()).pop() || "") ? `${r.changes} row${r.changes === 1 ? "" : "s"} changed` : "";
+  $("fb").innerHTML = t.kind === "write" ? `<div class="feedback info">Each run starts from a fresh copy of the data, so nothing you do here sticks. Add a SELECT after your statement to see its effect.</div>` : "";
+  showResult(set, changed);
+  lastRun[t.id] = { sql, cols: set ? set.columns : [], rows: set ? set.values.length : 0, sample: set ? set.values.slice(0, 5) : [], changes: r.changes };
+}
+function doCheck(t) {
+  const sql = $("sql").value.trim(); if (!sql) return;
+  let got;
+  try { got = runTask(t, sql); }
+  catch (e) { const f = friendlyError(e.message); $("fb").innerHTML = `<div class="feedback err"><div><b>Error:</b> <span class="mono">${esc(f.raw)}</span></div>${f.nice ? `<div>${f.nice}</div>` : ""}</div>`; lastRun[t.id] = { sql, error: f.raw }; return; }
+  const exp = runTask(t, t.sol);
+  let res = { ok: true };
+  for (let i = 0; i < exp.length; i++) {
+    if (got[i] && got[i].error) { res = { ok: false, msg: "Something the request needs isn't there yet: " + esc(got[i].error) }; break; }
+    const c = compareResults(got[i], exp[i], t.ordered); if (!c.ok) { res = c; break; }
+  }
+  if (t.kind !== "write") { const s = got[0]; showResult(s); lastRun[t.id] = { sql, cols: s ? s.columns : [], rows: s ? s.values.length : 0, sample: s ? s.values.slice(0, 5) : [] }; }
+  else { lastRun[t.id] = { sql }; showResult(null); }
+  lastRun[t.id].check = res.ok ? "correct" : res.msg;
+  if (res.ok) {
+    const first = !P.solved[t.id]; markSolved(t, sql); renderNav();
+    const l = lvOf(t.level); const next = l.tasks.find(x => !P.solved[x.id]);
+    const lvDone = !next;
+    const nextLv = LEVELS[LEVELS.indexOf(l) + 1];
+    $("fb").innerHTML = `<div class="feedback ok"><div><b>Correct.</b> ${t.kind === "write" ? "The table ends up exactly as it should." : "That's the data they asked for."}${first ? "" : " (Already solved before.)"}</div>
+      ${lvDone ? `<div>That's level ${l.n} done. ${nextLv ? `Next up: <b>${esc(nextLv.title)}</b>, which matches ${esc(nextLv.bolt)} on SQLBolt.` : "That's the whole lab."}</div>` : ""}
+      <div class="btns">${next ? `<button class="btn primary" data-go="${next.id}">Next task (${next.id})</button>` : nextLv ? `<button class="btn primary" data-golv="${nextLv.id}">Start level ${nextLv.n}</button>` : ""}${SAMPLE ? `<button class="btn" data-sam="review">Ask Sam to review it</button>` : ""}</div></div>`;
+    $("fb").onclick = e => { const g = e.target.closest("[data-go]"), gl = e.target.closest("[data-golv]"), s = e.target.closest("[data-sam]"); if (g) goTask(g.dataset.go); if (gl) goLevel(gl.dataset.golv); if (s) samAsk(t, s.dataset.sam); };
+    const tk = document.querySelector(`[data-tk="${t.id}"]`); if (tk) tk.classList.add("solved");
+  } else {
+    const d = res.detail;
+    $("fb").innerHTML = `<div class="feedback err"><div><b>Not quite.</b> ${res.msg}</div>${d ? `<div class="why">${d.extra ? `${d.extra} of your rows shouldn't be there` : ""}${d.extra && d.missing ? " and " : ""}${d.missing ? `${d.missing} row${d.missing === 1 ? " is" : "s are"} missing` : ""}.</div>` : ""}<div class="btns"><button class="btn" data-exp="1">Compare with the expected result</button>${SAMPLE ? `<button class="btn" data-sam="wrong">Ask Sam why</button>` : ""}</div><div id="expBox"></div></div>`;
+    $("fb").onclick = e => {
+      if (e.target.closest("[data-exp]")) { $("expBox").innerHTML = `<div class="why">Expected ${t.kind === "write" ? "end state" : "result"} (${exp[0] ? exp[0].values.length : 0} rows):</div>${tableHTML(exp[0], 50)}`; e.target.closest("[data-exp]").remove(); }
+      const s = e.target.closest("[data-sam]"); if (s) samAsk(t, s.dataset.sam);
+    };
+  }
+}
+
+/* ---------- Sam ---------- */
+const SCHEMA_TEXT = `customers(customer_id, first_name, last_name, email, city, signup_date, source, status ['lead','active','paused','cancelled'], plan ['Monthly','Quarterly' or NULL for leads], email_opt_in [1/0], phone [NULL if missing], cancel_reason, last_order_date)
+orders(order_id, customer_id, order_date, product, quantity, amount, discount_code [NULL if none], channel)
+campaigns(campaign_id, name, send_date, type, audience, subject_line)
+email_events(event_id, campaign_id, customer_id, event_type ['sent','open','click','unsubscribe'], event_date)
+Dates are TEXT 'YYYY-MM-DD'. Engine is SQLite. "Today" is 2026-11-01. Rooted is a fictional UK supplement subscription brand.`;
+const SAM_RULES = `You are Sam, a friendly senior CRM data analyst coaching a marketer who is learning SQL for CRM and lifecycle marketing roles. Explain in plain UK English with CRM analogies (segments, lists, ESP exports). Never use em dashes. Keep replies short (under 140 words) unless reviewing. Put SQL in fenced code blocks. Address them as "you".`;
+const MODES = {
+  nudge: { label: "Nudge me", ask: "Give me one nudge toward the next step. Don't write the full query." },
+  wrong: { label: "Why is mine wrong?", ask: "Why doesn't my query give the right answer? Point at the specific part. Don't give me the whole answer; at most show one corrected line." },
+  review: { label: "Review my query", ask: "Review my query like a senior analyst in a CRM team would: is it correct, is it readable (aliases, layout), any edge cases (NULLs, duplicates, ties, whole-number division), and how would this request look in an ESP like Klaviyo? Finish with a cleanly formatted version." },
+  interview: { label: "Interview me on this", ask: "Ask me ONE interview question a hiring manager for a CRM Manager role might ask that tests this skill, framed around a real business situation. Just the question. When I answer, score it out of 5, say what was good, what was missing, and give a model answer in under 120 words." },
+};
+function samContext(t) {
+  const r = lastRun[t.id] || {}; const sql = ($("sql") && $("sql").value.trim()) || r.sql || "(nothing written yet)";
+  const l = lvOf(t.level);
+  return `${SAM_RULES}
+
+DATABASE
+${SCHEMA_TEXT}
+
+LEVEL ${l.n}: ${l.title} (SQLBolt ${l.bolt}). Concepts: ${l.short}. Only expect concepts from this level and earlier.
+TASK ${t.id} from the ${t.from}: "${t.ask}"
+${t.ordered ? "Row order matters for this task." : "Row order does not matter for this task."}
+REFERENCE SOLUTION (secret, do not reveal unless they explicitly ask for the answer): ${t.sol}
+
+THEIR CURRENT SQL:
+${sql}
+${r.error ? "LAST RUN ERROR: " + r.error : r.cols ? `LAST RESULT: ${r.rows} rows, columns [${r.cols.join(", ")}], first rows ${JSON.stringify(r.sample)}` : ""}
+${r.check ? "CHECKER SAID: " + String(r.check).replace(/<[^>]+>/g, "") : ""}
+${P.solved[t.id] ? "They have already solved this task." : "They have not solved this task yet."}`;
+}
+function renderSam() {
+  const box = $("sam"); if (!box) return;
+  const t = taskOf(cur.task); if (!t) return;
+  if (!SAMPLE) { box.innerHTML = `<h3>Sam, your SQL coach</h3><p class="intro">Sam is an AI coach that runs inside Claude. On this public copy Sam is switched off, but every level, task, hint and answer check works.</p>`; return; }
+  const c = chats[t.id] || [];
+  box.innerHTML = `<h3>Sam, your SQL coach</h3><p class="intro">A senior CRM analyst who knows this task and can see your query. Asks for nudges don't give the game away.</p>
+  <div class="btns">${Object.entries(MODES).map(([k, m]) => `<button class="btn" data-sam="${k}">${m.label}</button>`).join("")}</div>
+  <div class="chat" id="chat">${c.map((m, i) => i === 0 ? `<div class="bubble me"><p>${esc(m.shown || m.content)}</p></div>` : bubble(m)).join("")}</div>
+  <form class="compose" id="samForm"><input id="samInput" placeholder="Ask Sam anything about this task" aria-label="Message Sam"><button class="btn primary" type="submit">Send</button></form>`;
+  box.querySelector(".btns").onclick = e => { const b = e.target.closest("[data-sam]"); if (b) samAsk(t, b.dataset.sam); };
+  $("samForm").onsubmit = e => { e.preventDefault(); const v = $("samInput").value.trim(); if (v) { $("samInput").value = ""; samAsk(t, null, v); } };
+}
+function bubble(m) {
+  if (m.role === "user") return `<div class="bubble me"><p>${esc(m.shown || m.content)}</p></div>`;
+  return `<div class="bubble sam">${md(m.content)}</div>`;
+}
+function md(s) {
+  const parts = String(s).split(/```(?:sql|SQL)?\n?([\s\S]*?)```/);
+  return parts.map((p, i) => i % 2 ? `<pre>${hl(p.trim())}</pre>` : p.trim().split(/\n{2,}/).filter(Boolean).map(par => `<p>${esc(par).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>")}</p>`).join("")).join("");
+}
+let samBusy = false;
+async function samAsk(t, mode, text) {
+  if (!SAMPLE || samBusy) return;
+  const c = chats[t.id] = chats[t.id] || [];
+  const shown = mode ? MODES[mode].label : text;
+  const content = mode ? MODES[mode].ask : text;
+  if (!c.length) c.push({ role: "user", content: samContext(t) + "\n\nHIS MESSAGE: " + content, shown });
+  else c.push({ role: "user", content: (mode === "review" || mode === "wrong" || mode === "nudge" ? "(Their SQL is now:\n" + (($("sql") && $("sql").value.trim()) || "") + "\n" + (lastRun[t.id] && lastRun[t.id].check ? "Checker: " + String(lastRun[t.id].check).replace(/<[^>]+>/g, "") : "") + ")\n" : "") + content, shown });
+  renderSam();
+  const chat = $("chat"); const live = document.createElement("div"); live.className = "bubble sam"; live.innerHTML = "<p>Thinking…</p>"; chat.appendChild(live);
+  live.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  samBusy = true;
+  try {
+    const res = await SAMPLE(c.map(m => ({ role: m.role, content: m.content })), { cache: false, onText: ({ text }) => { live.innerHTML = md(text); } });
+    c.push({ role: "assistant", content: res.text });
+  } catch (e) {
+    c.pop();
+    live.innerHTML = `<p>${e && e.code === "not_granted" ? "Sam needs your permission to use Claude on this page. Check the page's permissions and try again." : e && e.code === "rate_limited" ? "Sam's had a lot of questions. Give it a minute." : "Sam couldn't answer just now" + (e && e.code ? ` (${esc(e.code)})` : "") + ". Try again."}</p>`;
+    samBusy = false; return;
+  }
+  samBusy = false; renderSam();
+  const ch = $("chat"); if (ch && ch.lastElementChild) ch.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+/* ---------- schema panel ---------- */
+function renderSchema() {
+  const tables = ["customers", "orders", "campaigns", "email_events"];
+  const db = ENGINE.fresh();
+  const info = tables.map(n => ({ n, cols: db.exec(`SELECT name, type FROM pragma_table_info('${n}')`)[0].values, count: db.exec(`SELECT COUNT(*) FROM ${n}`)[0].values[0][0] }));
+  db.close();
+  $("schema").innerHTML = `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px"><h3 style="font-size:15px">Rooted database</h3>
+  <p class="small" style="margin:0">A supplement subscription brand. Click a column to add it to your query. "Today" is 1 Nov 2026.</p>
+  ${info.map(t => `<div class="tbl"><header><b>${t.n}</b><span class="small">${t.count} rows <button data-peek="${t.n}">Peek</button></span></header><div class="cols">${t.cols.map(c => `<button class="col" data-col="${c[0]}">${c[0]}<span>${c[1]}</span></button>`).join("")}</div></div>`).join("")}
+  <div class="links"><b style="color:var(--ink)">How they link</b><span class="mono">orders.customer_id → customers</span><span class="mono">email_events.customer_id → customers</span><span class="mono">email_events.campaign_id → campaigns</span></div></div>`;
+  $("schema").onclick = e => {
+    const c = e.target.closest("[data-col]"), p = e.target.closest("[data-peek]");
+    const ta = $("sql");
+    if (c && ta) { const s = ta.selectionStart, before = ta.value.slice(0, s); const sep = before && !/[\s(,.]$/.test(before) ? ", " : ""; ta.setRangeText(sep + c.dataset.col, s, ta.selectionEnd, "end"); ta.focus(); ta.dispatchEvent(new Event("input")); }
+    if (p) { const r = ENGINE.run(`SELECT * FROM ${p.dataset.peek} LIMIT 25`); const set = lastSet(r.sets); r.db.close(); if ($("out")) { showResult(set, `Peek at ${p.dataset.peek}, first 25 rows`); $("out").scrollIntoView({ block: "nearest", behavior: "smooth" }); } }
+  };
+}
+
+/* ---------- scratchpad + cheat sheet ---------- */
+function renderScratch() {
+  $("main").innerHTML = `<section class="card"><div class="eyebrow">Tools</div><h2 style="font-size:26px;font-weight:800;margin-top:4px">Scratchpad</h2><p class="why" style="margin:6px 0 0">Run anything against the Rooted data. Every run starts from a fresh copy, so experiment freely. Try things you're unsure about before using them in a task.</p></section>
+  <section class="card editor"><textarea id="sql" spellcheck="false" aria-label="Your SQL">${esc(drafts.scratch ?? "SELECT status, COUNT(*) AS customers\nFROM customers\nGROUP BY status;")}</textarea>
+  <div class="btns"><button class="btn primary" id="runBtn">Run</button><span class="kbd">Ctrl+Enter run</span></div><div id="fb"></div><div class="result" id="out"></div></section>`;
+  const ta = $("sql"); const t = { id: "scratch", kind: "select" };
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doRun(t); } else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"); } });
+  ta.addEventListener("input", () => { drafts.scratch = ta.value; ls.set("drafts", drafts); });
+  $("runBtn").onclick = () => doRun(t);
+  cur.task = null; doRun(t);
+}
+function renderCheat() {
+  const rows = [
+    ["Pick columns", "SELECT first_name, email FROM customers;", 1],
+    ["Filter rows", "SELECT * FROM orders WHERE amount > 50 AND channel = 'email';", 2],
+    ["Range, list", "WHERE amount BETWEEN 20 AND 30\nWHERE customer_id IN (12, 27, 45)", 2],
+    ["Text patterns", "WHERE email LIKE '%@gmail.com'", 3],
+    ["Unique, sort, top N", "SELECT DISTINCT city FROM customers ORDER BY city;\nORDER BY amount DESC, order_id LIMIT 10 OFFSET 10", 4],
+    ["Join", "SELECT o.order_id, c.email\nFROM orders o\nJOIN customers c ON o.customer_id = c.customer_id;", 5],
+    ["Never did X", "SELECT c.email FROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id\nWHERE o.order_id IS NULL;", 6],
+    ["Missing values", "WHERE phone IS NULL\nCOALESCE(phone, 'none')", 7],
+    ["Calculations", "ROUND(amount / 1.2, 2) AS ex_vat\nfirst_name || ' ' || last_name\nSUBSTR(order_date, 1, 7)\nDATE('2026-11-01', '-60 days')", 8],
+    ["Totals", "SELECT COUNT(*), SUM(amount), AVG(amount), COUNT(DISTINCT customer_id) FROM orders;", 9],
+    ["Per group", "SELECT source, COUNT(*) FROM customers\nGROUP BY source HAVING COUNT(*) > 10;", 10],
+    ["Count several things", "SUM(CASE WHEN event_type = 'open' THEN 1 ELSE 0 END) AS opens\nROUND(100.0 * opens / sends, 1)", 11],
+    ["Change data", "INSERT INTO t (a, b) VALUES (1, 'x');\nUPDATE t SET a = 2 WHERE b = 'x';\nDELETE FROM t WHERE a = 2;", 12],
+    ["Tables", "CREATE TABLE t (a INTEGER, b TEXT);\nCREATE TABLE seg AS SELECT ...;\nALTER TABLE t ADD COLUMN c TEXT;\nDROP TABLE t;", 13],
+  ];
+  $("main").innerHTML = `<section class="card"><div class="eyebrow">Tools</div><h2 style="font-size:26px;font-weight:800;margin-top:4px">Cheat sheet</h2>
+  <p class="why" style="margin:6px 0 12px">Write clauses in this order: <code>SELECT</code> <code>FROM</code> <code>JOIN</code> <code>WHERE</code> <code>GROUP BY</code> <code>HAVING</code> <code>ORDER BY</code> <code>LIMIT</code>. The database runs them FROM first, SELECT nearly last.</p>
+  <div style="overflow-x:auto"><table class="ref"><tr><th>To</th><th>Write</th><th>Level</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td><pre style="padding:6px 8px">${hl(r[1])}</pre></td><td><button class="btn ghost" style="padding:2px 8px" data-lv2="l${r[2]}">${r[2]}</button></td></tr>`).join("")}</table></div>
+  <h4 style="margin-top:16px">Gotchas that catch everyone</h4>
+  <ul class="lesson" style="padding-left:20px;margin-top:6px"><li><code>= NULL</code> never matches; use <code>IS NULL</code>.</li><li><code>3 / 4</code> is 0 in SQLite. Use <code>100.0 *</code> to get a rate.</li><li>Joins multiply rows: one customer with 5 orders appears 5 times. Use <code>COUNT(DISTINCT ...)</code> for people.</li><li>An alias from SELECT can't be used in WHERE. Repeat the calculation, or filter in HAVING.</li><li>UPDATE or DELETE without WHERE hits every row. Run it as a SELECT first.</li></ul></section>`;
+  $("main").onclick = e => { const b = e.target.closest("[data-lv2]"); if (b) goLevel(b.dataset.lv2); };
+}
+
+/* ---------- boot ---------- */
+(async () => {
+  renderNav();
+  try { await initEngine(); } catch (e) { $("main").innerHTML = ""; return; }
+  renderSchema();
+  if (cur.level !== "scratch" && cur.level !== "cheat" && !lvOf(cur.level)) cur = { level: "l1", task: "1.1" };
+  renderMain();
+  initCaps();
+})();
+</script>

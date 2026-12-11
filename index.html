@@ -1,0 +1,2297 @@
+<title>SQL Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: three columns on wide screens (levels | workspace | schema), stacked on phones. Console-meets-ledger. */
+:root{
+  --bg:#f2f5f3; --panel:#ffffff; --sunk:#eaf0ed; --ink:#14201b; --muted:#5a6a63; --line:#d6dfda;
+  --accent:#0d7a62; --accent-ink:#ffffff; --accent-soft:#d7efe7; --amber:#a8690a; --amber-soft:#fbefd9;
+  --ok:#1b7c45; --ok-soft:#dcf2e4; --err:#b23a3a; --err-soft:#f8e1e1; --code:#eef3f0; --kw:#0b6b8a; --str:#9a4d12;
+  --f-head:"Montserrat",system-ui,sans-serif; --f-body:"Work Sans",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1412; --panel:#151d1a; --sunk:#111816; --ink:#e3ebe7; --muted:#93a39b; --line:#25312c;
+  --accent:#3cc29f; --accent-ink:#06231b; --accent-soft:#163a30; --amber:#e3a63c; --amber-soft:#3a2c12;
+  --ok:#53c985; --ok-soft:#153526; --err:#f07c7c; --err-soft:#3d1a1a; --code:#101815; --kw:#6cc4e0; --str:#e9a36a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1412; --panel:#151d1a; --sunk:#111816; --ink:#e3ebe7; --muted:#93a39b; --line:#25312c;
+  --accent:#3cc29f; --accent-ink:#06231b; --accent-soft:#163a30; --amber:#e3a63c; --amber-soft:#3a2c12;
+  --ok:#53c985; --ok-soft:#153526; --err:#f07c7c; --err-soft:#3d1a1a; --code:#101815; --kw:#6cc4e0; --str:#e9a36a; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--ink)}
+body{font-family:var(--f-body);font-size:15px;line-height:1.55}
+h1,h2,h3,h4{font-family:var(--f-head);line-height:1.2;text-wrap:balance;margin:0}
+code,pre,textarea,.mono{font-family:var(--f-mono)}
+code{background:var(--code);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:.88em}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:13px;margin:0}
+pre code{border:0;padding:0;background:none}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px;max-width:1500px;margin:0 auto}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:18px 14px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.brand h1{font-size:24px;font-weight:800;letter-spacing:-.01em}
+.brand h1 span{color:var(--accent)}
+.brand p{margin:0;color:var(--muted);font-size:13px}
+.meter{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.bar{width:140px;height:8px;border-radius:99px;background:var(--sunk);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0}
+.grid{display:grid;grid-template-columns:250px minmax(0,1fr) 290px;gap:20px;align-items:start}
+@media (max-width:1180px){.grid{grid-template-columns:230px minmax(0,1fr)}.schema{grid-column:2}}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.schema{grid-column:auto}}
+/* nav */
+nav.levels{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;gap:2px;max-height:calc(100vh - 40px);overflow:auto}
+@media (max-width:760px){nav.levels{position:static;max-height:none}}
+.navlabel{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:10px 8px 4px;font-weight:600}
+.lv{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:7px 8px;color:var(--ink)}
+.lv:hover{background:var(--panel);border-color:var(--line)}
+.lv.on{background:var(--panel);border-color:var(--accent)}
+.lv .num{font-family:var(--f-mono);font-size:12px;color:var(--muted);text-align:center}
+.lv .t{font-weight:600;font-size:14px;line-height:1.25}
+.lv .s{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
+.chip{font-family:var(--f-mono);font-size:11px;padding:1px 6px;border-radius:99px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.chip.done{background:var(--ok-soft);color:var(--ok)}
+.chip.part{background:var(--accent-soft);color:var(--accent)}
+.navsel{display:none}
+@media (max-width:760px){nav.levels .lv,nav.levels .navlabel{display:none}.navsel{display:block;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}}
+/* main */
+main{min-width:0;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.lvhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.eyebrow{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:600}
+.lvhead h2{font-size:26px;font-weight:800;margin-top:4px}
+details.learn{border-top:1px solid var(--line);margin-top:14px;padding-top:6px}
+details.learn summary{cursor:pointer;font-weight:600;padding:6px 0;color:var(--accent);list-style:none}
+details.learn summary::before{content:"+ ";font-family:var(--f-mono)}
+details.learn[open] summary::before{content:"\2212 "}
+.lesson{max-width:72ch;display:flex;flex-direction:column;gap:10px}
+.lesson p,.lesson ul,.lesson ol{margin:0}
+.lesson h4{font-size:15px;margin-top:8px}
+table.ref{border-collapse:collapse;font-size:13.5px;width:100%}
+table.ref th,table.ref td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+table.ref th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+ol.flow{padding-left:22px}
+.tasks{display:flex;gap:6px;flex-wrap:wrap}
+.tk{font-family:var(--f-mono);font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 10px;display:flex;gap:6px;align-items:center}
+.tk.on{border-color:var(--accent);background:var(--accent-soft)}
+.tk .dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.tk.solved .dot{background:var(--ok)}
+.ask{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:start}
+.avatar{width:38px;height:38px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-family:var(--f-head);font-weight:700;font-size:14px;grid-row:span 2}
+.ask .who{font-size:13px;color:var(--muted)}
+.ask .who b{color:var(--ink);font-weight:600}
+.ask .msg{font-size:16px;max-width:72ch}
+.solvedtag{font-size:12px;color:var(--ok);font-weight:600;margin-left:6px}
+.editor{display:flex;flex-direction:column;gap:10px}
+textarea#sql{width:100%;min-height:150px;resize:vertical;background:var(--code);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.6;tab-size:2}
+textarea#sql:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:8px 14px;font-weight:600;font-size:14px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.ghost{background:none}
+.btn.hint{color:var(--amber);border-color:var(--amber)}
+.btn[disabled]{opacity:.5;cursor:default}
+.kbd{font-size:12px;color:var(--muted);margin-left:auto}
+.feedback{border-radius:10px;padding:12px 14px;font-size:14.5px;display:flex;flex-direction:column;gap:6px}
+.feedback.ok{background:var(--ok-soft);color:var(--ink);border:1px solid var(--ok)}
+.feedback.ok b{color:var(--ok)}
+.feedback.err{background:var(--err-soft);border:1px solid var(--err)}
+.feedback.err b{color:var(--err)}
+.feedback.info{background:var(--sunk);border:1px solid var(--line)}
+.feedback.hintbox{background:var(--amber-soft);border:1px solid var(--amber)}
+.feedback.hintbox b{color:var(--amber)}
+.why{font-size:13.5px;color:var(--muted)}
+.result{display:flex;flex-direction:column;gap:6px}
+.resmeta{font-size:12.5px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap}
+.tablewrap{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table.res{border-collapse:collapse;font-family:var(--f-mono);font-size:12.5px;width:max-content;min-width:100%}
+table.res th{position:sticky;top:0;background:var(--sunk);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap}
+table.res td{padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+table.res td.n{text-align:right}
+table.res td.null{color:var(--muted);font-style:italic}
+table.res tr:last-child td{border-bottom:0}
+/* Sam */
+.sam h3{font-size:16px}
+.sam .intro{font-size:13.5px;color:var(--muted);margin:4px 0 10px}
+.chat{display:flex;flex-direction:column;gap:10px;margin:10px 0}
+.bubble{border-radius:10px;padding:10px 12px;font-size:14.5px;max-width:72ch;display:flex;flex-direction:column;gap:8px}
+.bubble p{margin:0}
+.bubble.me{align-self:flex-end;background:var(--accent-soft)}
+.bubble.sam{background:var(--sunk);border:1px solid var(--line)}
+.bubble pre{font-size:12.5px}
+.compose{display:flex;gap:8px}
+.compose input{flex:1;min-width:0;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit}
+/* schema */
+aside.schema{display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 40px);overflow:auto}
+@media (max-width:1180px){aside.schema{position:static;max-height:none}}
+.tbl{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.tbl header{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--sunk);border-bottom:1px solid var(--line)}
+.tbl header b{font-family:var(--f-mono);font-size:13px}
+.tbl header button{border:0;background:none;color:var(--accent);font-size:12px;font-weight:600;padding:2px 4px}
+.cols{display:flex;flex-direction:column;padding:4px 0}
+.col{display:flex;justify-content:space-between;gap:8px;border:0;background:none;color:var(--ink);text-align:left;padding:2px 10px;font-family:var(--f-mono);font-size:12.5px}
+.col:hover{background:var(--accent-soft)}
+.col span{color:var(--muted);font-size:11px}
+.small{font-size:12.5px;color:var(--muted)}
+.links{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.banner{border:1px solid var(--amber);background:var(--amber-soft);border-radius:10px;padding:10px 14px;font-size:14px}
+.loading{padding:40px 0;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.feedback,.bubble{animation:in .18s ease-out}@keyframes in{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><h1>SQL<span>.</span>Lab</h1><p>Real CRM requests against Rooted's customer database. Follows SQLBolt lesson by lesson.</p></div>
+    <div class="meter"><span id="progText">0 of 0 solved</span><div class="bar"><i id="progBar"></i></div></div>
+  </header>
+  <div id="engineNote" class="banner" hidden></div>
+  <div class="grid">
+    <nav class="levels" id="nav" aria-label="Levels"></nav>
+    <main id="main"><div class="card loading">Loading the database engine…</div></main>
+    <aside class="schema" id="schema"></aside>
+  </div>
+</div>
+
+<script type="text/plain" id="seed">CREATE TABLE customers (
+  customer_id INTEGER PRIMARY KEY,
+  first_name TEXT, last_name TEXT, email TEXT, city TEXT,
+  signup_date TEXT, source TEXT, status TEXT, plan TEXT,
+  email_opt_in INTEGER, phone TEXT, cancel_reason TEXT, last_order_date TEXT);
+CREATE TABLE orders (
+  order_id INTEGER PRIMARY KEY, customer_id INTEGER, order_date TEXT,
+  product TEXT, quantity INTEGER, amount REAL, discount_code TEXT, channel TEXT);
+CREATE TABLE campaigns (
+  campaign_id INTEGER PRIMARY KEY, name TEXT, send_date TEXT,
+  type TEXT, audience TEXT, subject_line TEXT);
+CREATE TABLE email_events (
+  event_id INTEGER PRIMARY KEY, campaign_id INTEGER, customer_id INTEGER,
+  event_type TEXT, event_date TEXT);
+CREATE TABLE old_import (import_id INTEGER, raw_email TEXT, imported_on TEXT);
+INSERT INTO customers (customer_id,first_name,last_name,email,city,signup_date,source,status,plan,email_opt_in,phone,cancel_reason,last_order_date) VALUES
+(1,'Ella','Patel','ella.patel@hotmail.co.uk','Edinburgh','2025-12-31','Google','active','Quarterly',1,'07641455638',NULL,'2026-08-09'),
+(2,'Oliver','Smith','oliver.smith@gmail.com','Leeds','2025-10-16','Instagram','active','Monthly',1,NULL,NULL,'2025-11-29'),
+(3,'Ryan','Taylor','ryan.taylor@gmail.com','London','2025-02-18','Instagram','lead',NULL,1,NULL,NULL,NULL),
+(4,'James','Wright','james.wright58@icloud.com','London','2025-08-22','Pop-up','active','Monthly',1,'07356038372',NULL,'2025-11-03'),
+(5,'Emma','Wright','emma.wright@gmail.com','London','2026-01-10','Google','lead',NULL,1,'07664163863',NULL,NULL),
+(6,'Adam','Reid','adam.reid87@outlook.com','Leeds','2025-10-13','Instagram','lead',NULL,1,'07235410833',NULL,NULL),
+(7,'Holly','Clarke','holly.clarke2@outlook.com','London','2025-11-02','TikTok','active','Monthly',1,NULL,NULL,'2026-03-05'),
+(8,'Ryan','Walker','ryan.walker7@icloud.com','Manchester','2026-07-04','Google','active','Monthly',1,'07163014418',NULL,'2026-10-23'),
+(9,'Ruby','Clarke','ruby.clarke12@outlook.com','Bristol','2025-07-20','Google','active','Monthly',1,'07668509186',NULL,'2026-04-25'),
+(10,'Liam','Turner','liam.turner@icloud.com','Manchester','2025-02-13','Instagram','cancelled','Monthly',1,'07840601680','Too much stock','2025-02-16'),
+(11,'Ryan','Roberts','ryan.roberts@hotmail.co.uk','Birmingham','2026-07-17','Podcast','lead',NULL,0,NULL,NULL,NULL),
+(12,'Harry','Cooper','harry.cooper@icloud.com','Manchester','2025-08-12','Google','active','Quarterly',1,'07149441209',NULL,'2025-10-27'),
+(13,'Zara','Jones','zara.jones@gmail.com','London','2026-04-23','Instagram','active','Monthly',1,'07976293633',NULL,'2026-05-26'),
+(14,'Maya','Wood','Maya.Wood@Hotmail.co.uk','London','2026-09-26','Instagram','active','Monthly',1,'07528753275',NULL,'2026-10-02'),
+(15,'Joe','Jones','joe.jones67@outlook.com','Birmingham','2025-09-30','Pop-up','cancelled','Monthly',1,'07990652608','Moving abroad','2025-10-02'),
+(16,'Molly','Walker','molly.walker@yahoo.co.uk','Manchester','2026-06-24','Instagram','active','Quarterly',1,NULL,NULL,'2026-06-25'),
+(17,'Rosie','Mensah','rosie.mensah@icloud.com','London','2026-01-06','Instagram','cancelled','Monthly',1,'07300183568','Too much stock','2026-01-09'),
+(18,'Isla','Hughes','isla.hughes@yahoo.co.uk','Edinburgh','2026-10-09','TikTok','lead',NULL,1,NULL,NULL,NULL),
+(19,'Owen','Turner','owen.turner@outlook.com','Leeds','2026-01-25','Instagram','lead',NULL,1,'07918403991',NULL,NULL),
+(20,'Jess','Ahmed','jess.ahmed54@yahoo.co.uk','London','2025-03-19','TikTok','active','Monthly',1,'07799663479',NULL,'2025-05-24'),
+(21,'Megan','Reid','megan.reid@icloud.com','Manchester','2026-09-16','Pop-up','lead',NULL,1,NULL,NULL,NULL),
+(22,'Megan','Cooper','megan.cooper@gmail.com','London','2025-12-02','TikTok','lead',NULL,1,NULL,NULL,NULL),
+(23,'Jess','Roberts','jess.roberts@outlook.com','Cardiff','2026-03-29','TikTok','lead',NULL,1,'07193929602',NULL,NULL),
+(24,'Harry','Lewis','harry.lewis52@gmail.com','Manchester','2025-04-05','Google','active','Quarterly',1,'07537765958',NULL,'2026-02-04'),
+(25,'Hannah','Williams','hannah.williams@hotmail.co.uk','Birmingham','2026-04-24','Google','active','Quarterly',0,'07570637489',NULL,'2026-08-28'),
+(26,'Liam','Hill','liam.hill@gmail.com','Bristol','2026-05-24','Instagram','lead',NULL,1,NULL,NULL,NULL),
+(27,'Nathan','Roberts','nathan.roberts@hotmail.co.uk','Birmingham','2026-06-12','Podcast','active','Quarterly',1,'07779526473',NULL,'2026-06-13'),
+(28,'Freya','Hughes','freya.hughes@outlook.com','London','2025-09-28','Google','active','Monthly',1,'07958720518',NULL,'2026-02-05'),
+(29,'Connor','Hill','connor.hill@outlook.com','Manchester','2026-09-21','Instagram','lead',NULL,1,NULL,NULL,NULL),
+(30,'Amira','Khan','amira.khan21@gmail.com','Leeds','2026-07-11','Google','cancelled','Monthly',1,'07316821979','Switched brand','2026-07-13'),
+(31,'Megan','Smith','megan.smith@outlook.com','Bristol','2025-12-31','Pop-up','cancelled','Quarterly',1,'07386324060','Too much stock','2026-04-06'),
+(32,'Leah','Green','leah.green91@gmail.com','Bristol','2026-05-19','Instagram','cancelled','Quarterly',1,'07573549266','Switched brand','2026-10-01'),
+(33,'Rhys','Cooper','rhys.cooper31@icloud.com','Leeds','2025-07-31','TikTok','lead',NULL,0,NULL,NULL,NULL),
+(34,'Luke','Green','luke.green@yahoo.co.uk','Manchester','2025-06-16','Pop-up','lead',NULL,0,'07824917263',NULL,NULL),
+(35,'Freya','Roberts','freya.roberts@gmail.com','Bristol','2025-04-28','Referral','lead',NULL,1,'07461579794',NULL,NULL),
+(36,'James','Hughes','james.hughes95@outlook.com','Brighton','2025-07-10','Pop-up','lead',NULL,1,'07358770983',NULL,NULL),
+(37,'Connor','Roberts','connor.roberts@gmail.com','Edinburgh','2026-06-11','Podcast','cancelled','Monthly',1,'07298040842','Too expensive','2026-09-08'),
+(38,'Kwame','Taylor','kwame.taylor96@gmail.com','Brighton','2025-04-05','Pop-up','lead',NULL,1,NULL,NULL,NULL),
+(39,'Daniel','Jones','daniel.jones@hotmail.co.uk','Leeds','2026-10-15','TikTok','active','Monthly',1,NULL,NULL,'2026-10-18'),
+(40,'Callum','O''Brien','callum.obrien63@gmail.com','Bristol','2025-04-08','Instagram','lead',NULL,1,NULL,NULL,NULL),
+(41,'Dev','O''Brien','Dev.OBrien@Gmail.com','Manchester','2026-01-17','Google','active','Monthly',1,NULL,NULL,'2026-06-18'),
+(42,'Luke','Thomas','luke.thomas@gmail.com','Bristol','2025-04-24','Podcast','lead',NULL,1,'07728090922',NULL,NULL),
+(43,'Theo','Hall','theo.hall@gmail.com','Cardiff','2025-03-15','Referral','active','Quarterly',1,'07926181941',NULL,'2025-05-29'),
+(44,'Owen','Hughes','owen.hughes@hotmail.co.uk','London','2025-11-07','Podcast','cancelled','Monthly',1,'07302540529','Too much stock','2025-11-09'),
+(45,'Theo','Walker','theo.walker@hotmail.co.uk','London','2025-07-23','Referral','active','Monthly',1,'07323329453',NULL,'2025-12-18'),
+(46,'Rosie','Clarke','rosie.clarke@gmail.com','Manchester','2026-10-26','TikTok','lead',NULL,1,'07623810821',NULL,NULL),
+(47,'Holly','Turner','holly.turner@outlook.com','London','2025-02-15','Referral','lead',NULL,1,NULL,NULL,NULL),
+(48,'Grace','Roberts','grace.roberts@hotmail.co.uk','Edinburgh','2026-07-17','Pop-up','active','Quarterly',1,'07888629705',NULL,'2026-08-24'),
+(49,'Maya','Evans','maya.evans@yahoo.co.uk','London','2026-03-15','Instagram','active','Monthly',0,NULL,NULL,'2026-04-22'),
+(50,'Oliver','Patel','oliver.patel@hotmail.co.uk','Bristol','2026-01-26','Instagram','lead',NULL,1,'07703397497',NULL,NULL),
+(51,'Ben','Hall','ben.hall@gmail.com','London','2025-07-09','Pop-up','cancelled','Quarterly',1,NULL,'Moving abroad','2025-09-17'),
+(52,'Dev','Ahmed','dev.ahmed75@icloud.com','Edinburgh','2026-10-07','Instagram','lead',NULL,1,'07446008365',NULL,NULL),
+(53,'Emma','Davies','emma.davies95@gmail.com','Edinburgh','2025-10-19','Instagram','active','Monthly',1,'07718892626',NULL,'2026-03-15'),
+(54,'Theo','Murphy','theo.murphy58@outlook.com','London','2025-06-13','Google','cancelled','Quarterly',1,NULL,'Not seeing results','2025-09-08'),
+(55,'Grace','Wilson','grace.wilson@gmail.com','Manchester','2026-01-27','Pop-up','cancelled','Monthly',1,'07880715652','Moving abroad','2026-04-22'),
+(56,'Aisha','Walker','aisha.walker@gmail.com','Manchester','2025-08-24','Google','active','Monthly',1,'07553714418',NULL,'2026-04-05'),
+(57,'Freya','Thomas','freya.thomas@gmail.com','Cardiff','2026-01-30','Instagram','active','Monthly',1,NULL,NULL,'2026-06-13'),
+(58,'Kieran','Smith','kieran.smith@hotmail.co.uk','Birmingham','2026-09-09','Google','cancelled','Monthly',1,'07166160508','Not seeing results','2026-10-12'),
+(59,'Oliver','Shah','oliver.shah@gmail.com','Leeds','2025-04-14','TikTok','paused','Monthly',0,'07169217698',NULL,'2025-08-30'),
+(60,'Amira','O''Brien','amira.obrien@outlook.com','Leeds','2025-01-31','Instagram','lead',NULL,1,'07348563734',NULL,NULL),
+(61,'Theo','Jones','theo.jones@gmail.com','Brighton','2026-08-14','Instagram','active','Monthly',1,'07620946880',NULL,'2026-10-21'),
+(62,'James','Lewis','james.lewis77@gmail.com','Bristol','2025-12-03','Instagram','active','Quarterly',1,NULL,NULL,'2026-07-31'),
+(63,'Priya','Cooper','priya.cooper@hotmail.co.uk','Manchester','2025-06-02','Pop-up','lead',NULL,1,'07854335062',NULL,NULL),
+(64,'Connor','Hall','connor.hall99@hotmail.co.uk','London','2026-01-31','Pop-up','lead',NULL,1,'07252122439',NULL,NULL),
+(65,'Callum','Thomas','callum.thomas23@outlook.com','Leeds','2025-08-08','Instagram','lead',NULL,1,'07716064523',NULL,NULL),
+(66,'Callum','Khan','callum.khan@gmail.com','Leeds','2025-08-23','Pop-up','lead',NULL,1,'07908938621',NULL,NULL),
+(67,'Luke','Walker','luke.walker44@outlook.com','London','2026-08-26','Google','active','Monthly',1,NULL,NULL,'2026-10-04'),
+(68,'Zara','Turner','zara.turner@gmail.com','Birmingham','2026-01-11','Instagram','lead',NULL,1,'07914251645',NULL,NULL),
+(69,'James','Shah','james.shah@hotmail.co.uk','Birmingham','2026-06-15','Pop-up','active','Quarterly',0,NULL,NULL,'2026-09-10'),
+(70,'Maya','Patel','maya.patel47@gmail.com','London','2026-09-23','Podcast','lead',NULL,1,NULL,NULL,NULL),
+(71,'Mohammed','Lewis','mohammed.lewis22@outlook.com','Edinburgh','2025-06-17','Podcast','lead',NULL,1,NULL,NULL,NULL),
+(72,'Harry','Wilson','harry.wilson@gmail.com','Leeds','2026-10-04','Google','lead',NULL,1,NULL,NULL,NULL),
+(73,'Dev','Wright','dev.wright@gmail.com','Leeds','2025-07-10','Google','lead',NULL,1,NULL,NULL,NULL),
+(74,'Luke','Murphy','luke.murphy@hotmail.co.uk','London','2025-10-25','TikTok','cancelled','Monthly',1,'07868527412','Too much stock','2025-12-04'),
+(75,'Lucy','Thomas','lucy.thomas@icloud.com','Leeds','2025-02-12','TikTok','lead',NULL,1,NULL,NULL,NULL),
+(76,'Priya','Clarke','priya.clarke@yahoo.co.uk','Cardiff','2025-08-26','Instagram','lead',NULL,0,NULL,NULL,NULL),
+(77,'Sophie','Wilson','Sophie.Wilson@Icloud.com','London','2025-07-05','Pop-up','lead',NULL,1,'07466490166',NULL,NULL),
+(78,'Leah','Hall','leah.hall40@icloud.com','London','2025-07-30','Pop-up','lead',NULL,1,'07323095747',NULL,NULL),
+(79,'Adam','Murphy','adam.murphy@icloud.com','Manchester','2026-07-16','Podcast','cancelled','Monthly',1,'07720966830','Moving abroad','2026-08-15'),
+(80,'Ruby','Khan','ruby.khan@gmail.com','Manchester','2025-10-14','Referral','lead',NULL,1,NULL,NULL,NULL),
+(81,'Jess','Edwards','jess.edwards@icloud.com','Leeds','2025-05-19','Instagram','active','Monthly',1,'07839088624',NULL,'2025-08-05'),
+(82,'Daniel','Brown','daniel.brown@outlook.com','Leeds','2026-07-18','Instagram','lead',NULL,1,'07483894699',NULL,NULL),
+(83,'Holly','Murphy','holly.murphy@gmail.com','Manchester','2025-06-10','Google','lead',NULL,0,NULL,NULL,NULL),
+(84,'Daniel','Turner','daniel.turner@icloud.com','Leeds','2026-04-14','Instagram','active','Quarterly',1,NULL,NULL,'2026-05-29'),
+(85,'Theo','Thomas','theo.thomas94@outlook.com','Edinburgh','2026-08-04','Google','active','Monthly',1,NULL,NULL,'2026-08-06'),
+(86,'Liam','Smith','liam.smith@yahoo.co.uk','Manchester','2026-06-08','TikTok','lead',NULL,1,'07801738740',NULL,NULL),
+(87,'Nathan','Walker','nathan.walker@hotmail.co.uk','Birmingham','2025-05-03','Pop-up','active','Monthly',1,NULL,NULL,'2026-02-07'),
+(88,'Theo','Green','theo.green1@hotmail.co.uk','Brighton','2026-04-17','Instagram','cancelled','Quarterly',1,NULL,'Switched brand','2026-06-29'),
+(89,'Callum','Hughes','callum.hughes@outlook.com','London','2026-10-22','TikTok','active','Quarterly',1,NULL,NULL,'2026-10-24'),
+(90,'Sam','Khan','sam.khan@hotmail.co.uk','London','2026-09-21','Instagram','lead',NULL,1,'07215865056',NULL,NULL),
+(91,'Amira','Murphy','amira.murphy@hotmail.co.uk','Leeds','2025-09-10','Instagram','lead',NULL,1,'07149608242',NULL,NULL),
+(92,'Kwame','Wilson','kwame.wilson30@yahoo.co.uk','London','2025-09-01','TikTok','active','Monthly',1,'07764440628',NULL,'2025-10-13'),
+(93,'Molly','Reid','molly.reid33@gmail.com','London','2025-11-11','Instagram','lead',NULL,1,NULL,NULL,NULL),
+(94,'Adam','Evans','adam.evans@hotmail.co.uk','Brighton','2026-09-04','Referral','lead',NULL,1,'07168427442',NULL,NULL),
+(95,'Anya','Wright','anya.wright@icloud.com','Brighton','2025-12-01','Instagram','lead',NULL,1,'07399079483',NULL,NULL),
+(96,'Harry','Jones','harry.jones@gmail.com','Brighton','2025-05-18','Pop-up','lead',NULL,0,'07112501211',NULL,NULL),
+(97,'Marcus','Smith','marcus.smith@yahoo.co.uk','Brighton','2025-09-07','Instagram','lead',NULL,1,NULL,NULL,NULL),
+(98,'Chloe','Patel','chloe.patel@icloud.com','London','2025-01-21','Pop-up','active','Quarterly',1,'07467323429',NULL,'2025-06-04'),
+(99,'Dev','Brown','dev.brown@hotmail.co.uk','Bristol','2026-06-24','Instagram','lead',NULL,1,'07899771274',NULL,NULL),
+(100,'Connor','Wood','connor.wood@gmail.com','Brighton','2026-03-14','Referral','lead',NULL,1,'07940829404',NULL,NULL),
+(101,'Marcus','Wright','marcus.wright@gmail.com','Manchester','2025-11-08','TikTok','cancelled','Monthly',1,NULL,'Not seeing results','2025-12-17'),
+(102,'Lucy','Clarke','Lucy.Clarke@Gmail.com','London','2025-11-17','Referral','active','Monthly',1,'07596586173',NULL,'2026-06-12'),
+(103,'Freya','Hall','freya.hall40@yahoo.co.uk','Manchester','2026-09-24','Podcast','lead',NULL,1,'07114103112',NULL,NULL),
+(104,'Ethan','Williams','ethan.williams@icloud.com','Cardiff','2025-02-22','Instagram','active','Monthly',1,NULL,NULL,'2025-04-24'),
+(105,'Zara','Patel','zara.patel@icloud.com','London','2026-03-17','TikTok','cancelled','Monthly',1,NULL,'Switched brand','2026-05-30'),
+(106,'Ruby','Patel','ruby.patel@gmail.com','London','2025-02-28','Pop-up','lead',NULL,1,NULL,NULL,NULL),
+(107,'Lucy','Murphy','lucy.murphy@hotmail.co.uk','Edinburgh','2026-03-02','Google','active','Monthly',1,NULL,NULL,'2026-06-22'),
+(108,'Isla','Walker','isla.walker3@gmail.com','Brighton','2026-02-02','Google','lead',NULL,1,'07729180896',NULL,NULL),
+(109,'Ethan','Thomas','ethan.thomas@hotmail.co.uk','Bristol','2025-08-14','Pop-up','lead',NULL,1,NULL,NULL,NULL),
+(110,'Liam','Davies','liam.davies@yahoo.co.uk','Bristol','2026-07-07','Google','active','Monthly',1,'07860691620',NULL,'2026-10-17'),
+(111,'Grace','Patel','grace.patel@hotmail.co.uk','London','2025-08-05','Referral','cancelled','Quarterly',1,NULL,NULL,'2025-08-06'),
+(112,'Freya','Walker','freya.walker@gmail.com','London','2026-09-23','Google','lead',NULL,1,'07783980152',NULL,NULL),
+(113,'Isla','Williams','isla.williams29@hotmail.co.uk','Leeds','2026-09-11','Instagram','active','Monthly',1,NULL,NULL,'2026-10-16'),
+(114,'Ruby','Hill','ruby.hill@gmail.com','London','2026-09-25','Pop-up','lead',NULL,1,NULL,NULL,NULL),
+(115,'Aisha','Evans','aisha.evans@gmail.com','Manchester','2026-03-09','Instagram','active','Quarterly',1,NULL,NULL,'2026-08-03'),
+(116,'Lucy','Reid','lucy.reid@hotmail.co.uk','Leeds','2025-04-24','Google','cancelled','Monthly',1,'07985298002','Switched brand','2025-06-26'),
+(117,'Molly','Lewis','molly.lewis@gmail.com','Cardiff','2026-03-17','Pop-up','paused','Monthly',1,NULL,NULL,'2026-07-17'),
+(118,'Test','User','test.user@test.com','London','2025-03-02','Google','lead',NULL,0,NULL,NULL,NULL),
+(119,'Test','Account','qa+1@test.com','London','2025-03-03','Google','lead',NULL,0,NULL,NULL,NULL),
+(120,'Dev','Testing','dev.testing@test.com','London','2025-03-04','Google','lead',NULL,0,NULL,NULL,NULL);
+INSERT INTO orders (order_id,customer_id,order_date,product,quantity,amount,discount_code,channel) VALUES
+(1001,98,'2025-01-27','Quarterly Box',1,78,NULL,'web'),
+(1002,10,'2025-02-16','Omega 3',1,18,NULL,'email'),
+(1003,104,'2025-02-27','Omega 3',1,18,NULL,'web'),
+(1004,43,'2025-03-17','Gut Health',1,22.1,'WELCOME15','web'),
+(1005,20,'2025-03-20','Starter Bundle',2,73.5,'BF25','sms'),
+(1006,104,'2025-03-30','Daily Greens',1,29,NULL,'email'),
+(1007,24,'2025-04-06','Daily Greens',1,29,NULL,'email'),
+(1008,59,'2025-04-17','Omega 3',1,18,NULL,'web'),
+(1009,43,'2025-04-19','Gut Health',1,26,NULL,'sms'),
+(1010,104,'2025-04-24','Magnesium Sleep',2,44,NULL,'email'),
+(1011,98,'2025-04-25','Daily Greens',2,58,NULL,'email'),
+(1012,20,'2025-04-26','Omega 3',1,18,NULL,'web'),
+(1013,116,'2025-04-28','Daily Greens',1,29,NULL,'email'),
+(1014,87,'2025-05-06','Gut Health',1,26,NULL,'web'),
+(1015,24,'2025-05-11','Quarterly Box',1,78,NULL,'email'),
+(1016,59,'2025-05-18','Daily Greens',1,29,NULL,'web'),
+(1017,81,'2025-05-22','Gut Health',1,22.1,'WELCOME15','web'),
+(1018,20,'2025-05-24','Daily Greens',1,29,NULL,'web'),
+(1019,116,'2025-05-26','Daily Greens',1,29,NULL,'web'),
+(1020,43,'2025-05-29','Daily Greens',1,29,NULL,'email'),
+(1021,98,'2025-06-04','Quarterly Box',1,78,NULL,'web'),
+(1022,87,'2025-06-12','Daily Greens',1,23.2,'COMEBACK20','email'),
+(1023,54,'2025-06-13','Quarterly Box',1,78,NULL,'web'),
+(1024,59,'2025-06-23','Daily Greens',1,29,NULL,'web'),
+(1025,116,'2025-06-26','Omega 3',1,14.4,'COMEBACK20','email'),
+(1026,81,'2025-06-28','Omega 3',1,18,NULL,'web'),
+(1027,87,'2025-07-09','Gut Health',1,26,NULL,'web'),
+(1028,51,'2025-07-12','Daily Greens',1,29,NULL,'sms'),
+(1029,9,'2025-07-21','Daily Greens',1,24.65,'WELCOME15','email'),
+(1030,45,'2025-07-25','Magnesium Sleep',1,18.7,'WELCOME15','sms'),
+(1031,59,'2025-07-27','Daily Greens',1,23.2,'COMEBACK20','web'),
+(1032,81,'2025-08-05','Omega 3',1,18,NULL,'web'),
+(1033,111,'2025-08-06','Gut Health',1,19.5,'BF25','web'),
+(1034,24,'2025-08-07','Quarterly Box',1,78,NULL,'email'),
+(1035,87,'2025-08-12','Magnesium Sleep',1,22,NULL,'web'),
+(1036,12,'2025-08-14','Omega 3',1,13.5,'BF25','email'),
+(1037,51,'2025-08-19','Magnesium Sleep',1,22,NULL,'web'),
+(1038,45,'2025-08-21','Daily Greens',1,29,NULL,'email'),
+(1039,4,'2025-08-24','Magnesium Sleep',2,37.4,'WELCOME15','web'),
+(1040,56,'2025-08-28','Daily Greens',1,24.65,'WELCOME15','email'),
+(1041,9,'2025-08-29','Magnesium Sleep',1,17.6,'COMEBACK20','email'),
+(1042,59,'2025-08-30','Omega 3',1,18,NULL,'email'),
+(1043,92,'2025-09-06','Omega 3',1,18,NULL,'web'),
+(1044,87,'2025-09-07','Daily Greens',1,29,NULL,'email'),
+(1045,54,'2025-09-08','Daily Greens',2,58,NULL,'web'),
+(1046,45,'2025-09-15','Starter Bundle',1,36.75,'BF25','web'),
+(1047,12,'2025-09-17','Starter Bundle',1,44.1,'FRIEND10','web'),
+(1048,51,'2025-09-17','Quarterly Box',1,78,NULL,'web'),
+(1049,9,'2025-09-26','Omega 3',2,36,NULL,'email'),
+(1050,28,'2025-09-28','Gut Health',1,26,NULL,'web'),
+(1051,4,'2025-09-29','Magnesium Sleep',1,22,NULL,'web'),
+(1052,15,'2025-10-02','Omega 3',1,15.3,'WELCOME15','web'),
+(1053,56,'2025-10-03','Omega 3',1,16.2,'FRIEND10','web'),
+(1054,92,'2025-10-13','Omega 3',1,18,NULL,'email'),
+(1055,87,'2025-10-16','Daily Greens',2,58,NULL,'web'),
+(1056,2,'2025-10-22','Daily Greens',1,29,NULL,'email'),
+(1057,9,'2025-10-23','Daily Greens',2,52.2,'FRIEND10','web'),
+(1058,45,'2025-10-24','Daily Greens',2,58,NULL,'sms'),
+(1059,53,'2025-10-25','Daily Greens',1,26.1,'FRIEND10','web'),
+(1060,12,'2025-10-27','Gut Health',1,26,NULL,'web'),
+(1061,74,'2025-10-27','Omega 3',1,13.5,'BF25','email'),
+(1062,28,'2025-10-30','Omega 3',1,16.2,'FRIEND10','web'),
+(1063,56,'2025-10-31','Daily Greens',1,29,NULL,'email'),
+(1064,7,'2025-11-02','Magnesium Sleep',1,22,NULL,'email'),
+(1065,4,'2025-11-03','Starter Bundle',1,36.75,'BF25','web'),
+(1066,24,'2025-11-06','Quarterly Box',1,78,NULL,'email'),
+(1067,44,'2025-11-09','Starter Bundle',1,41.65,'WELCOME15','web'),
+(1068,101,'2025-11-10','Magnesium Sleep',1,22,NULL,'sms'),
+(1069,87,'2025-11-20','Daily Greens',1,29,NULL,'web'),
+(1070,102,'2025-11-22','Daily Greens',1,29,NULL,'web'),
+(1071,45,'2025-11-24','Daily Greens',1,26.1,'FRIEND10','sms'),
+(1072,53,'2025-11-27','Omega 3',1,18,NULL,'web'),
+(1073,2,'2025-11-29','Omega 3',1,18,NULL,'web'),
+(1074,9,'2025-11-30','Magnesium Sleep',1,16.5,'BF25','web'),
+(1075,74,'2025-12-04','Gut Health',1,26,NULL,'web'),
+(1076,7,'2025-12-05','Daily Greens',1,29,NULL,'email'),
+(1077,62,'2025-12-05','Gut Health',1,22.1,'WELCOME15','web'),
+(1078,56,'2025-12-07','Gut Health',1,26,NULL,'web'),
+(1079,28,'2025-12-08','Omega 3',1,18,NULL,'web'),
+(1080,101,'2025-12-17','Daily Greens',1,29,NULL,'sms'),
+(1081,45,'2025-12-18','Magnesium Sleep',1,22,NULL,'email'),
+(1082,102,'2025-12-24','Gut Health',1,26,NULL,'sms'),
+(1083,87,'2025-12-29','Daily Greens',1,29,NULL,'web'),
+(1084,7,'2025-12-30','Gut Health',1,26,NULL,'web'),
+(1085,62,'2025-12-30','Quarterly Box',1,78,NULL,'sms'),
+(1086,9,'2026-01-02','Daily Greens',1,29,NULL,'web'),
+(1087,28,'2026-01-02','Magnesium Sleep',2,44,NULL,'web'),
+(1088,53,'2026-01-02','Daily Greens',2,58,NULL,'web'),
+(1089,31,'2026-01-04','Quarterly Box',1,78,NULL,'email'),
+(1090,56,'2026-01-04','Omega 3',1,18,NULL,'web'),
+(1091,1,'2026-01-06','Quarterly Box',1,58.5,'BF25','email'),
+(1092,17,'2026-01-09','Gut Health',2,52,NULL,'web'),
+(1093,41,'2026-01-17','Omega 3',1,18,NULL,'email'),
+(1094,102,'2026-01-26','Starter Bundle',1,44.1,'FRIEND10','web'),
+(1095,7,'2026-01-27','Magnesium Sleep',2,39.6,'FRIEND10','web'),
+(1096,55,'2026-01-28','Magnesium Sleep',1,18.7,'WELCOME15','web'),
+(1097,56,'2026-01-30','Daily Greens',1,29,NULL,'web'),
+(1098,57,'2026-02-02','Daily Greens',1,24.65,'WELCOME15','email'),
+(1099,24,'2026-02-04','Daily Greens',1,29,NULL,'email'),
+(1100,28,'2026-02-05','Daily Greens',1,29,NULL,'email'),
+(1101,53,'2026-02-07','Magnesium Sleep',1,22,NULL,'web'),
+(1102,87,'2026-02-07','Daily Greens',2,58,NULL,'email'),
+(1103,9,'2026-02-11','Daily Greens',1,29,NULL,'email'),
+(1104,41,'2026-02-18','Daily Greens',1,29,NULL,'sms'),
+(1105,55,'2026-02-24','Omega 3',1,18,NULL,'email'),
+(1106,56,'2026-02-27','Magnesium Sleep',1,22,NULL,'email'),
+(1107,57,'2026-03-03','Daily Greens',1,29,NULL,'email'),
+(1108,102,'2026-03-03','Gut Health',1,26,NULL,'web'),
+(1109,107,'2026-03-04','Omega 3',1,18,NULL,'web'),
+(1110,7,'2026-03-05','Daily Greens',1,26.1,'FRIEND10','email'),
+(1111,115,'2026-03-10','Magnesium Sleep',1,22,NULL,'web'),
+(1112,53,'2026-03-15','Gut Health',1,26,NULL,'web'),
+(1113,49,'2026-03-17','Starter Bundle',1,41.65,'WELCOME15','web'),
+(1114,117,'2026-03-20','Daily Greens',1,24.65,'WELCOME15','sms'),
+(1115,9,'2026-03-21','Daily Greens',2,58,NULL,'email'),
+(1116,105,'2026-03-22','Magnesium Sleep',1,22,NULL,'web'),
+(1117,41,'2026-03-24','Omega 3',1,18,NULL,'web'),
+(1118,55,'2026-03-27','Magnesium Sleep',2,44,NULL,'email'),
+(1119,57,'2026-03-27','Daily Greens',1,21.75,'BF25','email'),
+(1120,62,'2026-03-27','Daily Greens',1,29,NULL,'web'),
+(1121,107,'2026-03-28','Starter Bundle',1,49,NULL,'web'),
+(1122,56,'2026-04-05','Gut Health',2,52,NULL,'web'),
+(1123,31,'2026-04-06','Quarterly Box',1,78,NULL,'sms'),
+(1124,115,'2026-04-09','Daily Greens',1,21.75,'BF25','email'),
+(1125,1,'2026-04-11','Magnesium Sleep',1,22,NULL,'web'),
+(1126,102,'2026-04-12','Daily Greens',1,29,NULL,'web'),
+(1127,117,'2026-04-14','Magnesium Sleep',1,19.8,'FRIEND10','email'),
+(1128,88,'2026-04-18','Omega 3',1,18,NULL,'email'),
+(1129,41,'2026-04-19','Magnesium Sleep',1,16.5,'BF25','sms'),
+(1130,84,'2026-04-20','Gut Health',1,26,NULL,'web'),
+(1131,49,'2026-04-22','Omega 3',2,36,NULL,'web'),
+(1132,55,'2026-04-22','Starter Bundle',1,49,NULL,'email'),
+(1133,9,'2026-04-25','Magnesium Sleep',2,44,NULL,'email'),
+(1134,25,'2026-04-25','Daily Greens',2,58,NULL,'email'),
+(1135,105,'2026-04-26','Daily Greens',1,29,NULL,'web'),
+(1136,13,'2026-04-27','Omega 3',1,14.4,'COMEBACK20','sms'),
+(1137,107,'2026-05-03','Daily Greens',1,29,NULL,'web'),
+(1138,57,'2026-05-04','Starter Bundle',1,49,NULL,'web'),
+(1139,62,'2026-05-05','Quarterly Box',1,78,NULL,'web'),
+(1140,102,'2026-05-10','Daily Greens',1,29,NULL,'email'),
+(1141,115,'2026-05-10','Quarterly Box',1,78,NULL,'web'),
+(1142,1,'2026-05-13','Quarterly Box',1,78,NULL,'web'),
+(1143,117,'2026-05-17','Gut Health',1,20.8,'COMEBACK20','web'),
+(1144,88,'2026-05-21','Daily Greens',1,29,NULL,'email'),
+(1145,32,'2026-05-23','Daily Greens',1,29,NULL,'email'),
+(1146,41,'2026-05-24','Gut Health',1,26,NULL,'web'),
+(1147,13,'2026-05-26','Daily Greens',1,29,NULL,'web'),
+(1148,107,'2026-05-28','Magnesium Sleep',2,44,NULL,'web'),
+(1149,84,'2026-05-29','Quarterly Box',1,78,NULL,'web'),
+(1150,105,'2026-05-30','Gut Health',1,26,NULL,'web'),
+(1151,25,'2026-05-31','Quarterly Box',1,78,NULL,'email'),
+(1152,102,'2026-06-12','Daily Greens',1,29,NULL,'web'),
+(1153,27,'2026-06-13','Quarterly Box',1,78,NULL,'sms'),
+(1154,57,'2026-06-13','Magnesium Sleep',1,22,NULL,'web'),
+(1155,37,'2026-06-15','Magnesium Sleep',1,22,NULL,'email'),
+(1156,69,'2026-06-16','Quarterly Box',1,66.3,'WELCOME15','web'),
+(1157,41,'2026-06-18','Magnesium Sleep',1,22,NULL,'email'),
+(1158,107,'2026-06-22','Starter Bundle',2,98,NULL,'web'),
+(1159,117,'2026-06-23','Daily Greens',1,29,NULL,'web'),
+(1160,16,'2026-06-25','Quarterly Box',1,70.2,'FRIEND10','web'),
+(1161,32,'2026-06-29','Quarterly Box',1,70.2,'FRIEND10','email'),
+(1162,88,'2026-06-29','Quarterly Box',1,78,NULL,'web'),
+(1163,8,'2026-07-07','Daily Greens',1,24.65,'WELCOME15','web'),
+(1164,37,'2026-07-09','Daily Greens',1,23.2,'COMEBACK20','web'),
+(1165,110,'2026-07-09','Daily Greens',1,29,NULL,'web'),
+(1166,30,'2026-07-13','Magnesium Sleep',1,22,NULL,'web'),
+(1167,79,'2026-07-17','Daily Greens',1,24.65,'WELCOME15','web'),
+(1168,117,'2026-07-17','Omega 3',2,36,NULL,'email'),
+(1169,48,'2026-07-20','Starter Bundle',1,41.65,'WELCOME15','web'),
+(1170,62,'2026-07-31','Magnesium Sleep',1,22,NULL,'email'),
+(1171,8,'2026-08-01','Daily Greens',1,29,NULL,'web'),
+(1172,37,'2026-08-03','Magnesium Sleep',1,22,NULL,'sms'),
+(1173,115,'2026-08-03','Quarterly Box',1,78,NULL,'web'),
+(1174,85,'2026-08-06','Starter Bundle',1,41.65,'WELCOME15','web'),
+(1175,1,'2026-08-09','Quarterly Box',1,78,NULL,'web'),
+(1176,61,'2026-08-15','Omega 3',1,18,NULL,'email'),
+(1177,79,'2026-08-15','Daily Greens',1,23.2,'COMEBACK20','web'),
+(1178,110,'2026-08-16','Magnesium Sleep',1,22,NULL,'email'),
+(1179,48,'2026-08-24','Quarterly Box',1,70.2,'FRIEND10','web'),
+(1180,8,'2026-08-26','Omega 3',1,18,NULL,'web'),
+(1181,67,'2026-08-26','Daily Greens',1,29,NULL,'sms'),
+(1182,25,'2026-08-28','Quarterly Box',1,78,NULL,'web'),
+(1183,37,'2026-09-08','Starter Bundle',1,49,NULL,'web'),
+(1184,69,'2026-09-10','Quarterly Box',1,78,NULL,'email'),
+(1185,113,'2026-09-13','Daily Greens',1,26.1,'FRIEND10','sms'),
+(1186,58,'2026-09-15','Daily Greens',2,49.3,'WELCOME15','email'),
+(1187,61,'2026-09-19','Daily Greens',1,29,NULL,'email'),
+(1188,8,'2026-09-21','Magnesium Sleep',1,22,NULL,'email'),
+(1189,110,'2026-09-21','Daily Greens',1,21.75,'BF25','web'),
+(1190,32,'2026-10-01','Quarterly Box',1,70.2,'FRIEND10','web'),
+(1191,14,'2026-10-02','Magnesium Sleep',1,18.7,'WELCOME15','web'),
+(1192,67,'2026-10-04','Daily Greens',1,29,NULL,'web'),
+(1193,58,'2026-10-12','Magnesium Sleep',1,22,NULL,'web'),
+(1194,113,'2026-10-16','Daily Greens',1,29,NULL,'email'),
+(1195,110,'2026-10-17','Magnesium Sleep',1,16.5,'BF25','sms'),
+(1196,39,'2026-10-18','Magnesium Sleep',1,18.7,'WELCOME15','web'),
+(1197,61,'2026-10-21','Gut Health',2,52,NULL,'web'),
+(1198,8,'2026-10-23','Omega 3',2,36,NULL,'web'),
+(1199,89,'2026-10-24','Starter Bundle',1,41.65,'WELCOME15','web');
+INSERT INTO campaigns (campaign_id,name,send_date,type,audience,subject_line) VALUES
+(1,'Black Friday Preview','2025-11-20','promo','engaged','Early access: 25% off starts now'),
+(2,'New Year Reset','2026-01-05','newsletter','all','5 small habits for a better gut in 2026'),
+(3,'Magnesium Sleep Launch','2026-02-10','product launch','all','Meet Magnesium Sleep: deeper sleep, naturally'),
+(4,'February Newsletter','2026-02-24','newsletter','all','What we learned from 1,000 sleep diaries'),
+(5,'Spring Restock','2026-03-18','promo','all','Your spring restock: free delivery this week'),
+(6,'We Miss You','2026-04-07','win-back','lapsed','It''s been a while. Here''s 20% off'),
+(7,'April Newsletter','2026-04-22','newsletter','engaged','Is your multivitamin doing anything?'),
+(8,'Refer a Friend','2026-05-12','promo','engaged','Give £10, get £10'),
+(9,'Summer Energy','2026-06-16','promo','all','Low energy in summer? Try this'),
+(10,'July Newsletter','2026-07-14','newsletter','all','The sleep routine our founder swears by'),
+(11,'Last Chance Win-back','2026-08-04','win-back','lapsed','Last chance: your 20% off ends Sunday'),
+(12,'Gut Health Week','2026-09-08','product launch','all','Gut Health Week: the science, simply'),
+(13,'October Newsletter','2026-10-06','newsletter','engaged','Better sleep as the clocks change'),
+(14,'Halloween Flash Sale','2026-10-29','promo','all','48 hours only: 30% off everything');
+INSERT INTO email_events (event_id,campaign_id,customer_id,event_type,event_date) VALUES
+(1,1,2,'sent','2025-11-20'),
+(2,1,2,'open','2025-11-21'),
+(3,1,3,'sent','2025-11-20'),
+(4,1,4,'sent','2025-11-20'),
+(5,1,6,'sent','2025-11-20'),
+(6,1,7,'sent','2025-11-20'),
+(7,1,7,'open','2025-11-22'),
+(8,1,7,'click','2025-11-20'),
+(9,1,9,'sent','2025-11-20'),
+(10,1,12,'sent','2025-11-20'),
+(11,1,20,'sent','2025-11-20'),
+(12,1,24,'sent','2025-11-20'),
+(13,1,28,'sent','2025-11-20'),
+(14,1,35,'sent','2025-11-20'),
+(15,1,36,'sent','2025-11-20'),
+(16,1,36,'open','2025-11-21'),
+(17,1,36,'unsubscribe','2025-11-23'),
+(18,1,38,'sent','2025-11-20'),
+(19,1,40,'sent','2025-11-20'),
+(20,1,42,'sent','2025-11-20'),
+(21,1,43,'sent','2025-11-20'),
+(22,1,45,'sent','2025-11-20'),
+(23,1,47,'sent','2025-11-20'),
+(24,1,47,'open','2025-11-22'),
+(25,1,53,'sent','2025-11-20'),
+(26,1,56,'sent','2025-11-20'),
+(27,1,60,'sent','2025-11-20'),
+(28,1,63,'sent','2025-11-20'),
+(29,1,63,'open','2025-11-22'),
+(30,1,63,'click','2025-11-21'),
+(31,1,65,'sent','2025-11-20'),
+(32,1,65,'open','2025-11-20'),
+(33,1,66,'sent','2025-11-20'),
+(34,1,71,'sent','2025-11-20'),
+(35,1,71,'open','2025-11-20'),
+(36,1,73,'sent','2025-11-20'),
+(37,1,75,'sent','2025-11-20'),
+(38,1,75,'open','2025-11-22'),
+(39,1,77,'sent','2025-11-20'),
+(40,1,78,'sent','2025-11-20'),
+(41,1,78,'open','2025-11-22'),
+(42,1,80,'sent','2025-11-20'),
+(43,1,80,'open','2025-11-20'),
+(44,1,81,'sent','2025-11-20'),
+(45,1,87,'sent','2025-11-20'),
+(46,1,91,'sent','2025-11-20'),
+(47,1,91,'unsubscribe','2025-11-20'),
+(48,1,92,'sent','2025-11-20'),
+(49,1,92,'open','2025-11-20'),
+(50,1,93,'sent','2025-11-20'),
+(51,1,97,'sent','2025-11-20'),
+(52,1,97,'open','2025-11-20'),
+(53,1,98,'sent','2025-11-20'),
+(54,1,102,'sent','2025-11-20'),
+(55,1,104,'sent','2025-11-20'),
+(56,1,104,'open','2025-11-21'),
+(57,1,106,'sent','2025-11-20'),
+(58,1,106,'open','2025-11-20'),
+(59,1,106,'click','2025-11-21'),
+(60,1,109,'sent','2025-11-20'),
+(61,2,1,'sent','2026-01-05'),
+(62,2,2,'sent','2026-01-05'),
+(63,2,3,'sent','2026-01-05'),
+(64,2,3,'open','2026-01-06'),
+(65,2,4,'sent','2026-01-05'),
+(66,2,6,'sent','2026-01-05'),
+(67,2,7,'sent','2026-01-05'),
+(68,2,9,'sent','2026-01-05'),
+(69,2,10,'sent','2026-01-05'),
+(70,2,12,'sent','2026-01-05'),
+(71,2,12,'open','2026-01-07'),
+(72,2,15,'sent','2026-01-05'),
+(73,2,20,'sent','2026-01-05'),
+(74,2,20,'open','2026-01-06'),
+(75,2,22,'sent','2026-01-05'),
+(76,2,22,'open','2026-01-05'),
+(77,2,24,'sent','2026-01-05'),
+(78,2,24,'open','2026-01-06'),
+(79,2,28,'sent','2026-01-05'),
+(80,2,31,'sent','2026-01-05'),
+(81,2,35,'sent','2026-01-05'),
+(82,2,36,'sent','2026-01-05'),
+(83,2,36,'open','2026-01-06'),
+(84,2,38,'sent','2026-01-05'),
+(85,2,38,'open','2026-01-07'),
+(86,2,38,'click','2026-01-07'),
+(87,2,40,'sent','2026-01-05'),
+(88,2,42,'sent','2026-01-05'),
+(89,2,43,'sent','2026-01-05'),
+(90,2,43,'open','2026-01-05'),
+(91,2,43,'click','2026-01-07'),
+(92,2,44,'sent','2026-01-05'),
+(93,2,45,'sent','2026-01-05'),
+(94,2,45,'open','2026-01-06'),
+(95,2,47,'sent','2026-01-05'),
+(96,2,47,'open','2026-01-05'),
+(97,2,51,'sent','2026-01-05'),
+(98,2,53,'sent','2026-01-05'),
+(99,2,54,'sent','2026-01-05'),
+(100,2,56,'sent','2026-01-05'),
+(101,2,60,'sent','2026-01-05'),
+(102,2,62,'sent','2026-01-05'),
+(103,2,63,'sent','2026-01-05'),
+(104,2,63,'open','2026-01-07'),
+(105,2,65,'sent','2026-01-05'),
+(106,2,65,'open','2026-01-05'),
+(107,2,65,'click','2026-01-06'),
+(108,2,66,'sent','2026-01-05'),
+(109,2,66,'open','2026-01-06'),
+(110,2,66,'click','2026-01-05'),
+(111,2,71,'sent','2026-01-05'),
+(112,2,73,'sent','2026-01-05'),
+(113,2,74,'sent','2026-01-05'),
+(114,2,74,'open','2026-01-06'),
+(115,2,75,'sent','2026-01-05'),
+(116,2,77,'sent','2026-01-05'),
+(117,2,78,'sent','2026-01-05'),
+(118,2,78,'open','2026-01-05'),
+(119,2,80,'sent','2026-01-05'),
+(120,2,80,'open','2026-01-05'),
+(121,2,81,'sent','2026-01-05'),
+(122,2,81,'open','2026-01-05'),
+(123,2,87,'sent','2026-01-05'),
+(124,2,87,'open','2026-01-05'),
+(125,2,91,'sent','2026-01-05'),
+(126,2,92,'sent','2026-01-05'),
+(127,2,92,'open','2026-01-06'),
+(128,2,93,'sent','2026-01-05'),
+(129,2,95,'sent','2026-01-05'),
+(130,2,95,'open','2026-01-07'),
+(131,2,97,'sent','2026-01-05'),
+(132,2,98,'sent','2026-01-05'),
+(133,2,101,'sent','2026-01-05'),
+(134,2,102,'sent','2026-01-05'),
+(135,2,102,'open','2026-01-07'),
+(136,2,104,'sent','2026-01-05'),
+(137,2,104,'open','2026-01-07'),
+(138,2,106,'sent','2026-01-05'),
+(139,2,106,'open','2026-01-06'),
+(140,2,109,'sent','2026-01-05'),
+(141,2,111,'sent','2026-01-05'),
+(142,2,116,'sent','2026-01-05'),
+(143,3,1,'sent','2026-02-10'),
+(144,3,2,'sent','2026-02-10'),
+(145,3,2,'open','2026-02-11'),
+(146,3,3,'sent','2026-02-10'),
+(147,3,4,'sent','2026-02-10'),
+(148,3,5,'sent','2026-02-10'),
+(149,3,5,'open','2026-02-12'),
+(150,3,6,'sent','2026-02-10'),
+(151,3,7,'sent','2026-02-10'),
+(152,3,9,'sent','2026-02-10'),
+(153,3,10,'sent','2026-02-10'),
+(154,3,12,'sent','2026-02-10'),
+(155,3,12,'unsubscribe','2026-02-12'),
+(156,3,15,'sent','2026-02-10'),
+(157,3,17,'sent','2026-02-10'),
+(158,3,17,'open','2026-02-11'),
+(159,3,19,'sent','2026-02-10'),
+(160,3,20,'sent','2026-02-10'),
+(161,3,20,'open','2026-02-11'),
+(162,3,22,'sent','2026-02-10'),
+(163,3,24,'sent','2026-02-10'),
+(164,3,24,'open','2026-02-11'),
+(165,3,28,'sent','2026-02-10'),
+(166,3,28,'open','2026-02-10'),
+(167,3,28,'click','2026-02-12'),
+(168,3,31,'sent','2026-02-10'),
+(169,3,35,'sent','2026-02-10'),
+(170,3,36,'sent','2026-02-10'),
+(171,3,36,'open','2026-02-10'),
+(172,3,38,'sent','2026-02-10'),
+(173,3,38,'open','2026-02-11'),
+(174,3,40,'sent','2026-02-10'),
+(175,3,40,'open','2026-02-12'),
+(176,3,40,'click','2026-02-11'),
+(177,3,41,'sent','2026-02-10'),
+(178,3,41,'open','2026-02-12'),
+(179,3,41,'click','2026-02-12'),
+(180,3,42,'sent','2026-02-10'),
+(181,3,42,'open','2026-02-10'),
+(182,3,43,'sent','2026-02-10'),
+(183,3,43,'open','2026-02-12'),
+(184,3,44,'sent','2026-02-10'),
+(185,3,45,'sent','2026-02-10'),
+(186,3,47,'sent','2026-02-10'),
+(187,3,47,'open','2026-02-12'),
+(188,3,47,'click','2026-02-12'),
+(189,3,50,'sent','2026-02-10'),
+(190,3,50,'open','2026-02-12'),
+(191,3,51,'sent','2026-02-10'),
+(192,3,53,'sent','2026-02-10'),
+(193,3,54,'sent','2026-02-10'),
+(194,3,55,'sent','2026-02-10'),
+(195,3,55,'open','2026-02-10'),
+(196,3,55,'click','2026-02-10'),
+(197,3,56,'sent','2026-02-10'),
+(198,3,57,'sent','2026-02-10'),
+(199,3,57,'open','2026-02-10'),
+(200,3,60,'sent','2026-02-10');
+INSERT INTO email_events (event_id,campaign_id,customer_id,event_type,event_date) VALUES
+(201,3,62,'sent','2026-02-10'),
+(202,3,62,'open','2026-02-11'),
+(203,3,63,'sent','2026-02-10'),
+(204,3,64,'sent','2026-02-10'),
+(205,3,65,'sent','2026-02-10'),
+(206,3,65,'open','2026-02-11'),
+(207,3,66,'sent','2026-02-10'),
+(208,3,68,'sent','2026-02-10'),
+(209,3,71,'sent','2026-02-10'),
+(210,3,73,'sent','2026-02-10'),
+(211,3,74,'sent','2026-02-10'),
+(212,3,74,'open','2026-02-10'),
+(213,3,75,'sent','2026-02-10'),
+(214,3,77,'sent','2026-02-10'),
+(215,3,78,'sent','2026-02-10'),
+(216,3,80,'sent','2026-02-10'),
+(217,3,80,'open','2026-02-12'),
+(218,3,81,'sent','2026-02-10'),
+(219,3,81,'open','2026-02-11'),
+(220,3,87,'sent','2026-02-10'),
+(221,3,87,'open','2026-02-12'),
+(222,3,91,'sent','2026-02-10'),
+(223,3,91,'open','2026-02-12'),
+(224,3,92,'sent','2026-02-10'),
+(225,3,92,'open','2026-02-11'),
+(226,3,92,'click','2026-02-10'),
+(227,3,93,'sent','2026-02-10'),
+(228,3,93,'open','2026-02-10'),
+(229,3,93,'click','2026-02-11'),
+(230,3,95,'sent','2026-02-10'),
+(231,3,95,'open','2026-02-12'),
+(232,3,95,'click','2026-02-10'),
+(233,3,97,'sent','2026-02-10'),
+(234,3,98,'sent','2026-02-10'),
+(235,3,101,'sent','2026-02-10'),
+(236,3,101,'open','2026-02-11'),
+(237,3,102,'sent','2026-02-10'),
+(238,3,102,'open','2026-02-11'),
+(239,3,102,'click','2026-02-10'),
+(240,3,104,'sent','2026-02-10'),
+(241,3,106,'sent','2026-02-10'),
+(242,3,108,'sent','2026-02-10'),
+(243,3,108,'open','2026-02-10'),
+(244,3,109,'sent','2026-02-10'),
+(245,3,111,'sent','2026-02-10'),
+(246,3,111,'open','2026-02-12'),
+(247,3,111,'click','2026-02-12'),
+(248,3,116,'sent','2026-02-10'),
+(249,4,1,'sent','2026-02-24'),
+(250,4,2,'sent','2026-02-24'),
+(251,4,2,'open','2026-02-26'),
+(252,4,3,'sent','2026-02-24'),
+(253,4,4,'sent','2026-02-24'),
+(254,4,5,'sent','2026-02-24'),
+(255,4,6,'sent','2026-02-24'),
+(256,4,7,'sent','2026-02-24'),
+(257,4,7,'open','2026-02-24'),
+(258,4,9,'sent','2026-02-24'),
+(259,4,9,'open','2026-02-24'),
+(260,4,10,'sent','2026-02-24'),
+(261,4,12,'sent','2026-02-24'),
+(262,4,12,'open','2026-02-25'),
+(263,4,15,'sent','2026-02-24'),
+(264,4,15,'open','2026-02-24'),
+(265,4,17,'sent','2026-02-24'),
+(266,4,17,'open','2026-02-24'),
+(267,4,19,'sent','2026-02-24'),
+(268,4,19,'open','2026-02-26'),
+(269,4,20,'sent','2026-02-24'),
+(270,4,20,'open','2026-02-26'),
+(271,4,22,'sent','2026-02-24'),
+(272,4,24,'sent','2026-02-24'),
+(273,4,28,'sent','2026-02-24'),
+(274,4,28,'open','2026-02-25'),
+(275,4,28,'click','2026-02-25'),
+(276,4,31,'sent','2026-02-24'),
+(277,4,31,'open','2026-02-26'),
+(278,4,35,'sent','2026-02-24'),
+(279,4,36,'sent','2026-02-24'),
+(280,4,38,'sent','2026-02-24'),
+(281,4,40,'sent','2026-02-24'),
+(282,4,40,'open','2026-02-24'),
+(283,4,41,'sent','2026-02-24'),
+(284,4,42,'sent','2026-02-24'),
+(285,4,42,'open','2026-02-25'),
+(286,4,43,'sent','2026-02-24'),
+(287,4,44,'sent','2026-02-24'),
+(288,4,44,'open','2026-02-24'),
+(289,4,45,'sent','2026-02-24'),
+(290,4,47,'sent','2026-02-24'),
+(291,4,50,'sent','2026-02-24'),
+(292,4,51,'sent','2026-02-24'),
+(293,4,53,'sent','2026-02-24'),
+(294,4,53,'open','2026-02-25'),
+(295,4,54,'sent','2026-02-24'),
+(296,4,54,'open','2026-02-24'),
+(297,4,55,'sent','2026-02-24'),
+(298,4,56,'sent','2026-02-24'),
+(299,4,56,'open','2026-02-25'),
+(300,4,57,'sent','2026-02-24'),
+(301,4,60,'sent','2026-02-24'),
+(302,4,60,'open','2026-02-24'),
+(303,4,62,'sent','2026-02-24'),
+(304,4,62,'open','2026-02-25'),
+(305,4,63,'sent','2026-02-24'),
+(306,4,64,'sent','2026-02-24'),
+(307,4,65,'sent','2026-02-24'),
+(308,4,66,'sent','2026-02-24'),
+(309,4,68,'sent','2026-02-24'),
+(310,4,68,'open','2026-02-24'),
+(311,4,71,'sent','2026-02-24'),
+(312,4,73,'sent','2026-02-24'),
+(313,4,74,'sent','2026-02-24'),
+(314,4,74,'open','2026-02-25'),
+(315,4,75,'sent','2026-02-24'),
+(316,4,77,'sent','2026-02-24'),
+(317,4,78,'sent','2026-02-24'),
+(318,4,80,'sent','2026-02-24'),
+(319,4,80,'open','2026-02-24'),
+(320,4,81,'sent','2026-02-24'),
+(321,4,87,'sent','2026-02-24'),
+(322,4,87,'open','2026-02-25'),
+(323,4,91,'sent','2026-02-24'),
+(324,4,91,'open','2026-02-25'),
+(325,4,92,'sent','2026-02-24'),
+(326,4,93,'sent','2026-02-24'),
+(327,4,93,'open','2026-02-24'),
+(328,4,95,'sent','2026-02-24'),
+(329,4,95,'open','2026-02-26'),
+(330,4,97,'sent','2026-02-24'),
+(331,4,98,'sent','2026-02-24'),
+(332,4,101,'sent','2026-02-24'),
+(333,4,102,'sent','2026-02-24'),
+(334,4,102,'open','2026-02-24'),
+(335,4,104,'sent','2026-02-24'),
+(336,4,106,'sent','2026-02-24'),
+(337,4,106,'open','2026-02-26'),
+(338,4,108,'sent','2026-02-24'),
+(339,4,109,'sent','2026-02-24'),
+(340,4,111,'sent','2026-02-24'),
+(341,4,116,'sent','2026-02-24'),
+(342,4,116,'open','2026-02-26'),
+(343,5,1,'sent','2026-03-18'),
+(344,5,1,'open','2026-03-19'),
+(345,5,1,'click','2026-03-19'),
+(346,5,2,'sent','2026-03-18'),
+(347,5,3,'sent','2026-03-18'),
+(348,5,4,'sent','2026-03-18'),
+(349,5,4,'open','2026-03-19'),
+(350,5,4,'unsubscribe','2026-03-20'),
+(351,5,5,'sent','2026-03-18'),
+(352,5,6,'sent','2026-03-18'),
+(353,5,7,'sent','2026-03-18'),
+(354,5,7,'open','2026-03-20'),
+(355,5,7,'click','2026-03-18'),
+(356,5,9,'sent','2026-03-18'),
+(357,5,9,'open','2026-03-19'),
+(358,5,9,'click','2026-03-18'),
+(359,5,10,'sent','2026-03-18'),
+(360,5,10,'open','2026-03-19'),
+(361,5,10,'click','2026-03-19'),
+(362,5,12,'sent','2026-03-18'),
+(363,5,12,'open','2026-03-19'),
+(364,5,12,'click','2026-03-20'),
+(365,5,15,'sent','2026-03-18'),
+(366,5,17,'sent','2026-03-18'),
+(367,5,19,'sent','2026-03-18'),
+(368,5,20,'sent','2026-03-18'),
+(369,5,20,'open','2026-03-19'),
+(370,5,20,'click','2026-03-19'),
+(371,5,22,'sent','2026-03-18'),
+(372,5,22,'open','2026-03-18'),
+(373,5,24,'sent','2026-03-18'),
+(374,5,28,'sent','2026-03-18'),
+(375,5,31,'sent','2026-03-18'),
+(376,5,31,'open','2026-03-18'),
+(377,5,31,'click','2026-03-20'),
+(378,5,35,'sent','2026-03-18'),
+(379,5,35,'open','2026-03-18'),
+(380,5,36,'sent','2026-03-18'),
+(381,5,38,'sent','2026-03-18'),
+(382,5,40,'sent','2026-03-18'),
+(383,5,41,'sent','2026-03-18'),
+(384,5,42,'sent','2026-03-18'),
+(385,5,42,'open','2026-03-20'),
+(386,5,43,'sent','2026-03-18'),
+(387,5,43,'open','2026-03-20'),
+(388,5,44,'sent','2026-03-18'),
+(389,5,45,'sent','2026-03-18'),
+(390,5,47,'sent','2026-03-18'),
+(391,5,50,'sent','2026-03-18'),
+(392,5,51,'sent','2026-03-18'),
+(393,5,53,'sent','2026-03-18'),
+(394,5,54,'sent','2026-03-18'),
+(395,5,55,'sent','2026-03-18'),
+(396,5,56,'sent','2026-03-18'),
+(397,5,57,'sent','2026-03-18'),
+(398,5,57,'open','2026-03-20'),
+(399,5,60,'sent','2026-03-18'),
+(400,5,60,'open','2026-03-18');
+INSERT INTO email_events (event_id,campaign_id,customer_id,event_type,event_date) VALUES
+(401,5,62,'sent','2026-03-18'),
+(402,5,63,'sent','2026-03-18'),
+(403,5,63,'open','2026-03-19'),
+(404,5,64,'sent','2026-03-18'),
+(405,5,65,'sent','2026-03-18'),
+(406,5,66,'sent','2026-03-18'),
+(407,5,68,'sent','2026-03-18'),
+(408,5,71,'sent','2026-03-18'),
+(409,5,73,'sent','2026-03-18'),
+(410,5,74,'sent','2026-03-18'),
+(411,5,74,'open','2026-03-19'),
+(412,5,75,'sent','2026-03-18'),
+(413,5,77,'sent','2026-03-18'),
+(414,5,78,'sent','2026-03-18'),
+(415,5,78,'open','2026-03-20'),
+(416,5,80,'sent','2026-03-18'),
+(417,5,80,'open','2026-03-18'),
+(418,5,81,'sent','2026-03-18'),
+(419,5,87,'sent','2026-03-18'),
+(420,5,91,'sent','2026-03-18'),
+(421,5,91,'open','2026-03-20'),
+(422,5,91,'click','2026-03-18'),
+(423,5,92,'sent','2026-03-18'),
+(424,5,92,'open','2026-03-18'),
+(425,5,93,'sent','2026-03-18'),
+(426,5,95,'sent','2026-03-18'),
+(427,5,97,'sent','2026-03-18'),
+(428,5,98,'sent','2026-03-18'),
+(429,5,98,'open','2026-03-18'),
+(430,5,98,'click','2026-03-18'),
+(431,5,100,'sent','2026-03-18'),
+(432,5,101,'sent','2026-03-18'),
+(433,5,101,'open','2026-03-20'),
+(434,5,102,'sent','2026-03-18'),
+(435,5,104,'sent','2026-03-18'),
+(436,5,105,'sent','2026-03-18'),
+(437,5,106,'sent','2026-03-18'),
+(438,5,107,'sent','2026-03-18'),
+(439,5,108,'sent','2026-03-18'),
+(440,5,109,'sent','2026-03-18'),
+(441,5,111,'sent','2026-03-18'),
+(442,5,115,'sent','2026-03-18'),
+(443,5,116,'sent','2026-03-18'),
+(444,5,116,'open','2026-03-19'),
+(445,5,116,'unsubscribe','2026-03-18'),
+(446,5,117,'sent','2026-03-18'),
+(447,6,10,'sent','2026-04-07'),
+(448,6,15,'sent','2026-04-07'),
+(449,6,15,'open','2026-04-09'),
+(450,6,17,'sent','2026-04-07'),
+(451,6,31,'sent','2026-04-07'),
+(452,6,44,'sent','2026-04-07'),
+(453,6,51,'sent','2026-04-07'),
+(454,6,54,'sent','2026-04-07'),
+(455,6,55,'sent','2026-04-07'),
+(456,6,74,'sent','2026-04-07'),
+(457,6,74,'open','2026-04-09'),
+(458,6,101,'sent','2026-04-07'),
+(459,6,101,'open','2026-04-09'),
+(460,6,105,'sent','2026-04-07'),
+(461,6,111,'sent','2026-04-07'),
+(462,6,116,'sent','2026-04-07'),
+(463,6,116,'open','2026-04-08'),
+(464,6,117,'sent','2026-04-07'),
+(465,6,117,'open','2026-04-08'),
+(466,7,1,'sent','2026-04-22'),
+(467,7,1,'open','2026-04-23'),
+(468,7,2,'sent','2026-04-22'),
+(469,7,3,'sent','2026-04-22'),
+(470,7,4,'sent','2026-04-22'),
+(471,7,5,'sent','2026-04-22'),
+(472,7,5,'open','2026-04-22'),
+(473,7,5,'click','2026-04-23'),
+(474,7,6,'sent','2026-04-22'),
+(475,7,6,'open','2026-04-22'),
+(476,7,7,'sent','2026-04-22'),
+(477,7,7,'open','2026-04-23'),
+(478,7,9,'sent','2026-04-22'),
+(479,7,9,'open','2026-04-24'),
+(480,7,12,'sent','2026-04-22'),
+(481,7,12,'open','2026-04-24'),
+(482,7,19,'sent','2026-04-22'),
+(483,7,20,'sent','2026-04-22'),
+(484,7,22,'sent','2026-04-22'),
+(485,7,22,'open','2026-04-24'),
+(486,7,22,'click','2026-04-22'),
+(487,7,23,'sent','2026-04-22'),
+(488,7,24,'sent','2026-04-22'),
+(489,7,28,'sent','2026-04-22'),
+(490,7,35,'sent','2026-04-22'),
+(491,7,35,'open','2026-04-23'),
+(492,7,36,'sent','2026-04-22'),
+(493,7,38,'sent','2026-04-22'),
+(494,7,40,'sent','2026-04-22'),
+(495,7,40,'open','2026-04-24'),
+(496,7,41,'sent','2026-04-22'),
+(497,7,41,'open','2026-04-22'),
+(498,7,42,'sent','2026-04-22'),
+(499,7,43,'sent','2026-04-22'),
+(500,7,45,'sent','2026-04-22'),
+(501,7,47,'sent','2026-04-22'),
+(502,7,47,'open','2026-04-23'),
+(503,7,50,'sent','2026-04-22'),
+(504,7,53,'sent','2026-04-22'),
+(505,7,56,'sent','2026-04-22'),
+(506,7,57,'sent','2026-04-22'),
+(507,7,60,'sent','2026-04-22'),
+(508,7,62,'sent','2026-04-22'),
+(509,7,63,'sent','2026-04-22'),
+(510,7,63,'open','2026-04-23'),
+(511,7,64,'sent','2026-04-22'),
+(512,7,64,'open','2026-04-22'),
+(513,7,65,'sent','2026-04-22'),
+(514,7,66,'sent','2026-04-22'),
+(515,7,68,'sent','2026-04-22'),
+(516,7,71,'sent','2026-04-22'),
+(517,7,73,'sent','2026-04-22'),
+(518,7,73,'open','2026-04-24'),
+(519,7,75,'sent','2026-04-22'),
+(520,7,77,'sent','2026-04-22'),
+(521,7,78,'sent','2026-04-22'),
+(522,7,80,'sent','2026-04-22'),
+(523,7,81,'sent','2026-04-22'),
+(524,7,84,'sent','2026-04-22'),
+(525,7,84,'open','2026-04-22'),
+(526,7,87,'sent','2026-04-22'),
+(527,7,91,'sent','2026-04-22'),
+(528,7,92,'sent','2026-04-22'),
+(529,7,92,'open','2026-04-24'),
+(530,7,93,'sent','2026-04-22'),
+(531,7,93,'open','2026-04-23'),
+(532,7,95,'sent','2026-04-22'),
+(533,7,95,'open','2026-04-23'),
+(534,7,97,'sent','2026-04-22'),
+(535,7,98,'sent','2026-04-22'),
+(536,7,100,'sent','2026-04-22'),
+(537,7,102,'sent','2026-04-22'),
+(538,7,104,'sent','2026-04-22'),
+(539,7,104,'open','2026-04-23'),
+(540,7,104,'click','2026-04-23'),
+(541,7,106,'sent','2026-04-22'),
+(542,7,107,'sent','2026-04-22'),
+(543,7,107,'open','2026-04-22'),
+(544,7,108,'sent','2026-04-22'),
+(545,7,108,'open','2026-04-24'),
+(546,7,109,'sent','2026-04-22'),
+(547,7,109,'unsubscribe','2026-04-25'),
+(548,7,115,'sent','2026-04-22'),
+(549,7,117,'sent','2026-04-22'),
+(550,8,1,'sent','2026-05-12'),
+(551,8,2,'sent','2026-05-12'),
+(552,8,2,'open','2026-05-14'),
+(553,8,3,'sent','2026-05-12'),
+(554,8,4,'sent','2026-05-12'),
+(555,8,5,'sent','2026-05-12'),
+(556,8,6,'sent','2026-05-12'),
+(557,8,7,'sent','2026-05-12'),
+(558,8,9,'sent','2026-05-12'),
+(559,8,12,'sent','2026-05-12'),
+(560,8,13,'sent','2026-05-12'),
+(561,8,19,'sent','2026-05-12'),
+(562,8,19,'open','2026-05-14'),
+(563,8,20,'sent','2026-05-12'),
+(564,8,22,'sent','2026-05-12'),
+(565,8,22,'open','2026-05-12'),
+(566,8,23,'sent','2026-05-12'),
+(567,8,24,'sent','2026-05-12'),
+(568,8,28,'sent','2026-05-12'),
+(569,8,35,'sent','2026-05-12'),
+(570,8,36,'sent','2026-05-12'),
+(571,8,38,'sent','2026-05-12'),
+(572,8,40,'sent','2026-05-12'),
+(573,8,41,'sent','2026-05-12'),
+(574,8,42,'sent','2026-05-12'),
+(575,8,43,'sent','2026-05-12'),
+(576,8,45,'sent','2026-05-12'),
+(577,8,47,'sent','2026-05-12'),
+(578,8,50,'sent','2026-05-12'),
+(579,8,50,'open','2026-05-13'),
+(580,8,53,'sent','2026-05-12'),
+(581,8,56,'sent','2026-05-12'),
+(582,8,57,'sent','2026-05-12'),
+(583,8,60,'sent','2026-05-12'),
+(584,8,62,'sent','2026-05-12'),
+(585,8,62,'open','2026-05-12'),
+(586,8,63,'sent','2026-05-12'),
+(587,8,64,'sent','2026-05-12'),
+(588,8,64,'open','2026-05-13'),
+(589,8,65,'sent','2026-05-12'),
+(590,8,65,'open','2026-05-13'),
+(591,8,66,'sent','2026-05-12'),
+(592,8,66,'open','2026-05-13'),
+(593,8,66,'click','2026-05-12'),
+(594,8,68,'sent','2026-05-12'),
+(595,8,68,'open','2026-05-12'),
+(596,8,71,'sent','2026-05-12'),
+(597,8,71,'open','2026-05-13'),
+(598,8,71,'click','2026-05-12'),
+(599,8,73,'sent','2026-05-12'),
+(600,8,75,'sent','2026-05-12');
+INSERT INTO email_events (event_id,campaign_id,customer_id,event_type,event_date) VALUES
+(601,8,77,'sent','2026-05-12'),
+(602,8,78,'sent','2026-05-12'),
+(603,8,80,'sent','2026-05-12'),
+(604,8,81,'sent','2026-05-12'),
+(605,8,84,'sent','2026-05-12'),
+(606,8,84,'open','2026-05-13'),
+(607,8,87,'sent','2026-05-12'),
+(608,8,91,'sent','2026-05-12'),
+(609,8,91,'open','2026-05-12'),
+(610,8,92,'sent','2026-05-12'),
+(611,8,93,'sent','2026-05-12'),
+(612,8,95,'sent','2026-05-12'),
+(613,8,95,'open','2026-05-14'),
+(614,8,97,'sent','2026-05-12'),
+(615,8,98,'sent','2026-05-12'),
+(616,8,98,'open','2026-05-13'),
+(617,8,100,'sent','2026-05-12'),
+(618,8,102,'sent','2026-05-12'),
+(619,8,102,'open','2026-05-13'),
+(620,8,104,'sent','2026-05-12'),
+(621,8,106,'sent','2026-05-12'),
+(622,8,107,'sent','2026-05-12'),
+(623,8,108,'sent','2026-05-12'),
+(624,8,108,'open','2026-05-12'),
+(625,8,108,'click','2026-05-14'),
+(626,8,109,'sent','2026-05-12'),
+(627,8,115,'sent','2026-05-12'),
+(628,8,115,'open','2026-05-12'),
+(629,8,117,'sent','2026-05-12'),
+(630,8,117,'open','2026-05-12'),
+(631,9,1,'sent','2026-06-16'),
+(632,9,2,'sent','2026-06-16'),
+(633,9,2,'open','2026-06-17'),
+(634,9,2,'click','2026-06-17'),
+(635,9,3,'sent','2026-06-16'),
+(636,9,4,'sent','2026-06-16'),
+(637,9,5,'sent','2026-06-16'),
+(638,9,6,'sent','2026-06-16'),
+(639,9,7,'sent','2026-06-16'),
+(640,9,9,'sent','2026-06-16'),
+(641,9,10,'sent','2026-06-16'),
+(642,9,12,'sent','2026-06-16'),
+(643,9,13,'sent','2026-06-16'),
+(644,9,15,'sent','2026-06-16'),
+(645,9,17,'sent','2026-06-16'),
+(646,9,19,'sent','2026-06-16'),
+(647,9,20,'sent','2026-06-16'),
+(648,9,20,'open','2026-06-17'),
+(649,9,22,'sent','2026-06-16'),
+(650,9,22,'unsubscribe','2026-06-19'),
+(651,9,23,'sent','2026-06-16'),
+(652,9,23,'open','2026-06-16'),
+(653,9,24,'sent','2026-06-16'),
+(654,9,26,'sent','2026-06-16'),
+(655,9,27,'sent','2026-06-16'),
+(656,9,28,'sent','2026-06-16'),
+(657,9,28,'open','2026-06-18'),
+(658,9,28,'click','2026-06-18'),
+(659,9,31,'sent','2026-06-16'),
+(660,9,32,'sent','2026-06-16'),
+(661,9,35,'sent','2026-06-16'),
+(662,9,35,'open','2026-06-17'),
+(663,9,35,'click','2026-06-17'),
+(664,9,36,'sent','2026-06-16'),
+(665,9,36,'open','2026-06-17'),
+(666,9,36,'click','2026-06-18'),
+(667,9,37,'sent','2026-06-16'),
+(668,9,37,'open','2026-06-17'),
+(669,9,38,'sent','2026-06-16'),
+(670,9,38,'open','2026-06-17'),
+(671,9,40,'sent','2026-06-16'),
+(672,9,41,'sent','2026-06-16'),
+(673,9,41,'open','2026-06-17'),
+(674,9,42,'sent','2026-06-16'),
+(675,9,43,'sent','2026-06-16'),
+(676,9,44,'sent','2026-06-16'),
+(677,9,44,'open','2026-06-18'),
+(678,9,45,'sent','2026-06-16'),
+(679,9,45,'open','2026-06-18'),
+(680,9,47,'sent','2026-06-16'),
+(681,9,50,'sent','2026-06-16'),
+(682,9,51,'sent','2026-06-16'),
+(683,9,53,'sent','2026-06-16'),
+(684,9,53,'open','2026-06-18'),
+(685,9,54,'sent','2026-06-16'),
+(686,9,55,'sent','2026-06-16'),
+(687,9,56,'sent','2026-06-16'),
+(688,9,57,'sent','2026-06-16'),
+(689,9,57,'open','2026-06-16'),
+(690,9,60,'sent','2026-06-16'),
+(691,9,62,'sent','2026-06-16'),
+(692,9,63,'sent','2026-06-16'),
+(693,9,64,'sent','2026-06-16'),
+(694,9,64,'open','2026-06-17'),
+(695,9,64,'click','2026-06-17'),
+(696,9,65,'sent','2026-06-16'),
+(697,9,66,'sent','2026-06-16'),
+(698,9,66,'open','2026-06-17'),
+(699,9,66,'click','2026-06-16'),
+(700,9,68,'sent','2026-06-16'),
+(701,9,68,'open','2026-06-16'),
+(702,9,68,'click','2026-06-17'),
+(703,9,71,'sent','2026-06-16'),
+(704,9,73,'sent','2026-06-16'),
+(705,9,73,'open','2026-06-17'),
+(706,9,74,'sent','2026-06-16'),
+(707,9,74,'open','2026-06-17'),
+(708,9,75,'sent','2026-06-16'),
+(709,9,77,'sent','2026-06-16'),
+(710,9,77,'open','2026-06-16'),
+(711,9,77,'unsubscribe','2026-06-17'),
+(712,9,78,'sent','2026-06-16'),
+(713,9,78,'open','2026-06-17'),
+(714,9,80,'sent','2026-06-16'),
+(715,9,81,'sent','2026-06-16'),
+(716,9,81,'open','2026-06-16'),
+(717,9,81,'click','2026-06-18'),
+(718,9,84,'sent','2026-06-16'),
+(719,9,86,'sent','2026-06-16'),
+(720,9,87,'sent','2026-06-16'),
+(721,9,87,'open','2026-06-17'),
+(722,9,88,'sent','2026-06-16'),
+(723,9,88,'open','2026-06-18'),
+(724,9,91,'sent','2026-06-16'),
+(725,9,91,'open','2026-06-17'),
+(726,9,92,'sent','2026-06-16'),
+(727,9,92,'open','2026-06-18'),
+(728,9,92,'click','2026-06-17'),
+(729,9,93,'sent','2026-06-16'),
+(730,9,95,'sent','2026-06-16'),
+(731,9,97,'sent','2026-06-16'),
+(732,9,97,'open','2026-06-17'),
+(733,9,98,'sent','2026-06-16'),
+(734,9,98,'open','2026-06-16'),
+(735,9,100,'sent','2026-06-16'),
+(736,9,101,'sent','2026-06-16'),
+(737,9,102,'sent','2026-06-16'),
+(738,9,102,'open','2026-06-18'),
+(739,9,104,'sent','2026-06-16'),
+(740,9,104,'open','2026-06-17'),
+(741,9,105,'sent','2026-06-16'),
+(742,9,105,'open','2026-06-17'),
+(743,9,106,'sent','2026-06-16'),
+(744,9,106,'open','2026-06-18'),
+(745,9,106,'click','2026-06-18'),
+(746,9,107,'sent','2026-06-16'),
+(747,9,108,'sent','2026-06-16'),
+(748,9,109,'sent','2026-06-16'),
+(749,9,111,'sent','2026-06-16'),
+(750,9,115,'sent','2026-06-16'),
+(751,9,116,'sent','2026-06-16'),
+(752,9,116,'open','2026-06-18'),
+(753,9,117,'sent','2026-06-16'),
+(754,10,1,'sent','2026-07-14'),
+(755,10,1,'open','2026-07-15'),
+(756,10,1,'click','2026-07-16'),
+(757,10,2,'sent','2026-07-14'),
+(758,10,2,'open','2026-07-16'),
+(759,10,3,'sent','2026-07-14'),
+(760,10,3,'open','2026-07-16'),
+(761,10,4,'sent','2026-07-14'),
+(762,10,4,'open','2026-07-16'),
+(763,10,5,'sent','2026-07-14'),
+(764,10,5,'open','2026-07-16'),
+(765,10,5,'click','2026-07-14'),
+(766,10,6,'sent','2026-07-14'),
+(767,10,7,'sent','2026-07-14'),
+(768,10,8,'sent','2026-07-14'),
+(769,10,8,'open','2026-07-14'),
+(770,10,9,'sent','2026-07-14'),
+(771,10,9,'open','2026-07-16'),
+(772,10,10,'sent','2026-07-14'),
+(773,10,10,'open','2026-07-16'),
+(774,10,12,'sent','2026-07-14'),
+(775,10,13,'sent','2026-07-14'),
+(776,10,15,'sent','2026-07-14'),
+(777,10,16,'sent','2026-07-14'),
+(778,10,16,'open','2026-07-15'),
+(779,10,17,'sent','2026-07-14'),
+(780,10,17,'open','2026-07-15'),
+(781,10,19,'sent','2026-07-14'),
+(782,10,19,'open','2026-07-16'),
+(783,10,20,'sent','2026-07-14'),
+(784,10,20,'open','2026-07-15'),
+(785,10,20,'click','2026-07-16'),
+(786,10,22,'sent','2026-07-14'),
+(787,10,22,'open','2026-07-15'),
+(788,10,22,'click','2026-07-14'),
+(789,10,23,'sent','2026-07-14'),
+(790,10,24,'sent','2026-07-14'),
+(791,10,24,'open','2026-07-15'),
+(792,10,26,'sent','2026-07-14'),
+(793,10,26,'open','2026-07-15'),
+(794,10,27,'sent','2026-07-14'),
+(795,10,28,'sent','2026-07-14'),
+(796,10,28,'open','2026-07-14'),
+(797,10,30,'sent','2026-07-14'),
+(798,10,31,'sent','2026-07-14'),
+(799,10,32,'sent','2026-07-14'),
+(800,10,35,'sent','2026-07-14');
+INSERT INTO email_events (event_id,campaign_id,customer_id,event_type,event_date) VALUES
+(801,10,35,'open','2026-07-15'),
+(802,10,36,'sent','2026-07-14'),
+(803,10,37,'sent','2026-07-14'),
+(804,10,38,'sent','2026-07-14'),
+(805,10,38,'open','2026-07-15'),
+(806,10,40,'sent','2026-07-14'),
+(807,10,41,'sent','2026-07-14'),
+(808,10,42,'sent','2026-07-14'),
+(809,10,42,'open','2026-07-16'),
+(810,10,43,'sent','2026-07-14'),
+(811,10,43,'open','2026-07-14'),
+(812,10,43,'click','2026-07-14'),
+(813,10,44,'sent','2026-07-14'),
+(814,10,45,'sent','2026-07-14'),
+(815,10,47,'sent','2026-07-14'),
+(816,10,50,'sent','2026-07-14'),
+(817,10,51,'sent','2026-07-14'),
+(818,10,53,'sent','2026-07-14'),
+(819,10,54,'sent','2026-07-14'),
+(820,10,54,'open','2026-07-15'),
+(821,10,55,'sent','2026-07-14'),
+(822,10,56,'sent','2026-07-14'),
+(823,10,56,'open','2026-07-16'),
+(824,10,56,'click','2026-07-16'),
+(825,10,57,'sent','2026-07-14'),
+(826,10,57,'open','2026-07-16'),
+(827,10,60,'sent','2026-07-14'),
+(828,10,60,'open','2026-07-14'),
+(829,10,62,'sent','2026-07-14'),
+(830,10,62,'open','2026-07-16'),
+(831,10,63,'sent','2026-07-14'),
+(832,10,64,'sent','2026-07-14'),
+(833,10,65,'sent','2026-07-14'),
+(834,10,65,'open','2026-07-16'),
+(835,10,66,'sent','2026-07-14'),
+(836,10,68,'sent','2026-07-14'),
+(837,10,68,'open','2026-07-14'),
+(838,10,71,'sent','2026-07-14'),
+(839,10,71,'open','2026-07-16'),
+(840,10,73,'sent','2026-07-14'),
+(841,10,73,'open','2026-07-15'),
+(842,10,73,'click','2026-07-16'),
+(843,10,74,'sent','2026-07-14'),
+(844,10,75,'sent','2026-07-14'),
+(845,10,77,'sent','2026-07-14'),
+(846,10,77,'open','2026-07-14'),
+(847,10,78,'sent','2026-07-14'),
+(848,10,78,'open','2026-07-15'),
+(849,10,80,'sent','2026-07-14'),
+(850,10,81,'sent','2026-07-14'),
+(851,10,84,'sent','2026-07-14'),
+(852,10,84,'open','2026-07-16'),
+(853,10,86,'sent','2026-07-14'),
+(854,10,87,'sent','2026-07-14'),
+(855,10,87,'open','2026-07-14'),
+(856,10,88,'sent','2026-07-14'),
+(857,10,88,'open','2026-07-16'),
+(858,10,91,'sent','2026-07-14'),
+(859,10,92,'sent','2026-07-14'),
+(860,10,93,'sent','2026-07-14'),
+(861,10,93,'open','2026-07-15'),
+(862,10,95,'sent','2026-07-14'),
+(863,10,95,'open','2026-07-15'),
+(864,10,97,'sent','2026-07-14'),
+(865,10,98,'sent','2026-07-14'),
+(866,10,98,'open','2026-07-16'),
+(867,10,99,'sent','2026-07-14'),
+(868,10,99,'open','2026-07-16'),
+(869,10,100,'sent','2026-07-14'),
+(870,10,101,'sent','2026-07-14'),
+(871,10,102,'sent','2026-07-14'),
+(872,10,104,'sent','2026-07-14'),
+(873,10,105,'sent','2026-07-14'),
+(874,10,106,'sent','2026-07-14'),
+(875,10,106,'open','2026-07-14'),
+(876,10,107,'sent','2026-07-14'),
+(877,10,107,'open','2026-07-15'),
+(878,10,108,'sent','2026-07-14'),
+(879,10,109,'sent','2026-07-14'),
+(880,10,110,'sent','2026-07-14'),
+(881,10,110,'open','2026-07-15'),
+(882,10,110,'click','2026-07-15'),
+(883,10,111,'sent','2026-07-14'),
+(884,10,111,'open','2026-07-14'),
+(885,10,111,'click','2026-07-15'),
+(886,10,115,'sent','2026-07-14'),
+(887,10,116,'sent','2026-07-14'),
+(888,10,117,'sent','2026-07-14'),
+(889,11,10,'sent','2026-08-04'),
+(890,11,15,'sent','2026-08-04'),
+(891,11,17,'sent','2026-08-04'),
+(892,11,30,'sent','2026-08-04'),
+(893,11,31,'sent','2026-08-04'),
+(894,11,32,'sent','2026-08-04'),
+(895,11,37,'sent','2026-08-04'),
+(896,11,44,'sent','2026-08-04'),
+(897,11,51,'sent','2026-08-04'),
+(898,11,54,'sent','2026-08-04'),
+(899,11,55,'sent','2026-08-04'),
+(900,11,74,'sent','2026-08-04'),
+(901,11,79,'sent','2026-08-04'),
+(902,11,79,'open','2026-08-06'),
+(903,11,88,'sent','2026-08-04'),
+(904,11,88,'open','2026-08-04'),
+(905,11,101,'sent','2026-08-04'),
+(906,11,105,'sent','2026-08-04'),
+(907,11,111,'sent','2026-08-04'),
+(908,11,116,'sent','2026-08-04'),
+(909,11,116,'open','2026-08-04'),
+(910,11,117,'sent','2026-08-04'),
+(911,11,117,'open','2026-08-04'),
+(912,12,1,'sent','2026-09-08'),
+(913,12,2,'sent','2026-09-08'),
+(914,12,2,'open','2026-09-09'),
+(915,12,3,'sent','2026-09-08'),
+(916,12,4,'sent','2026-09-08'),
+(917,12,5,'sent','2026-09-08'),
+(918,12,6,'sent','2026-09-08'),
+(919,12,6,'open','2026-09-08'),
+(920,12,7,'sent','2026-09-08'),
+(921,12,7,'open','2026-09-10'),
+(922,12,8,'sent','2026-09-08'),
+(923,12,9,'sent','2026-09-08'),
+(924,12,9,'open','2026-09-09'),
+(925,12,10,'sent','2026-09-08'),
+(926,12,10,'open','2026-09-09'),
+(927,12,10,'click','2026-09-08'),
+(928,12,12,'sent','2026-09-08'),
+(929,12,12,'open','2026-09-08'),
+(930,12,13,'sent','2026-09-08'),
+(931,12,15,'sent','2026-09-08'),
+(932,12,15,'open','2026-09-10'),
+(933,12,16,'sent','2026-09-08'),
+(934,12,17,'sent','2026-09-08'),
+(935,12,19,'sent','2026-09-08'),
+(936,12,19,'open','2026-09-09'),
+(937,12,20,'sent','2026-09-08'),
+(938,12,20,'open','2026-09-08'),
+(939,12,22,'sent','2026-09-08'),
+(940,12,23,'sent','2026-09-08'),
+(941,12,23,'open','2026-09-10'),
+(942,12,24,'sent','2026-09-08'),
+(943,12,24,'open','2026-09-08'),
+(944,12,24,'click','2026-09-10'),
+(945,12,26,'sent','2026-09-08'),
+(946,12,26,'open','2026-09-08'),
+(947,12,26,'click','2026-09-10'),
+(948,12,27,'sent','2026-09-08'),
+(949,12,28,'sent','2026-09-08'),
+(950,12,28,'open','2026-09-10'),
+(951,12,28,'click','2026-09-08'),
+(952,12,30,'sent','2026-09-08'),
+(953,12,31,'sent','2026-09-08'),
+(954,12,31,'open','2026-09-09'),
+(955,12,32,'sent','2026-09-08'),
+(956,12,32,'open','2026-09-10'),
+(957,12,35,'sent','2026-09-08'),
+(958,12,35,'open','2026-09-08'),
+(959,12,36,'sent','2026-09-08'),
+(960,12,36,'open','2026-09-10'),
+(961,12,37,'sent','2026-09-08'),
+(962,12,38,'sent','2026-09-08'),
+(963,12,40,'sent','2026-09-08'),
+(964,12,41,'sent','2026-09-08'),
+(965,12,42,'sent','2026-09-08'),
+(966,12,42,'open','2026-09-08'),
+(967,12,43,'sent','2026-09-08'),
+(968,12,44,'sent','2026-09-08'),
+(969,12,45,'sent','2026-09-08'),
+(970,12,47,'sent','2026-09-08'),
+(971,12,48,'sent','2026-09-08'),
+(972,12,50,'sent','2026-09-08'),
+(973,12,51,'sent','2026-09-08'),
+(974,12,53,'sent','2026-09-08'),
+(975,12,54,'sent','2026-09-08'),
+(976,12,54,'open','2026-09-10'),
+(977,12,55,'sent','2026-09-08'),
+(978,12,55,'open','2026-09-08'),
+(979,12,56,'sent','2026-09-08'),
+(980,12,56,'open','2026-09-08'),
+(981,12,57,'sent','2026-09-08'),
+(982,12,57,'open','2026-09-10'),
+(983,12,57,'click','2026-09-09'),
+(984,12,60,'sent','2026-09-08'),
+(985,12,61,'sent','2026-09-08'),
+(986,12,61,'open','2026-09-08'),
+(987,12,61,'click','2026-09-09'),
+(988,12,62,'sent','2026-09-08'),
+(989,12,63,'sent','2026-09-08'),
+(990,12,64,'sent','2026-09-08'),
+(991,12,64,'open','2026-09-10'),
+(992,12,65,'sent','2026-09-08'),
+(993,12,65,'open','2026-09-09'),
+(994,12,65,'click','2026-09-10'),
+(995,12,66,'sent','2026-09-08'),
+(996,12,66,'open','2026-09-09'),
+(997,12,67,'sent','2026-09-08'),
+(998,12,67,'open','2026-09-09'),
+(999,12,68,'sent','2026-09-08'),
+(1000,12,68,'open','2026-09-08');
+INSERT INTO email_events (event_id,campaign_id,customer_id,event_type,event_date) VALUES
+(1001,12,68,'click','2026-09-10'),
+(1002,12,71,'sent','2026-09-08'),
+(1003,12,71,'open','2026-09-10'),
+(1004,12,73,'sent','2026-09-08'),
+(1005,12,74,'sent','2026-09-08'),
+(1006,12,75,'sent','2026-09-08'),
+(1007,12,75,'open','2026-09-09'),
+(1008,12,77,'sent','2026-09-08'),
+(1009,12,78,'sent','2026-09-08'),
+(1010,12,78,'open','2026-09-10'),
+(1011,12,79,'sent','2026-09-08'),
+(1012,12,80,'sent','2026-09-08'),
+(1013,12,80,'open','2026-09-09'),
+(1014,12,81,'sent','2026-09-08'),
+(1015,12,81,'open','2026-09-09'),
+(1016,12,81,'click','2026-09-08'),
+(1017,12,82,'sent','2026-09-08'),
+(1018,12,82,'open','2026-09-09'),
+(1019,12,82,'click','2026-09-10'),
+(1020,12,84,'sent','2026-09-08'),
+(1021,12,85,'sent','2026-09-08'),
+(1022,12,86,'sent','2026-09-08'),
+(1023,12,86,'open','2026-09-08'),
+(1024,12,87,'sent','2026-09-08'),
+(1025,12,88,'sent','2026-09-08'),
+(1026,12,91,'sent','2026-09-08'),
+(1027,12,92,'sent','2026-09-08'),
+(1028,12,92,'open','2026-09-09'),
+(1029,12,92,'click','2026-09-10'),
+(1030,12,93,'sent','2026-09-08'),
+(1031,12,94,'sent','2026-09-08'),
+(1032,12,95,'sent','2026-09-08'),
+(1033,12,97,'sent','2026-09-08'),
+(1034,12,97,'open','2026-09-10'),
+(1035,12,98,'sent','2026-09-08'),
+(1036,12,98,'open','2026-09-09'),
+(1037,12,99,'sent','2026-09-08'),
+(1038,12,100,'sent','2026-09-08'),
+(1039,12,100,'open','2026-09-10'),
+(1040,12,101,'sent','2026-09-08'),
+(1041,12,101,'open','2026-09-09'),
+(1042,12,101,'click','2026-09-10'),
+(1043,12,102,'sent','2026-09-08'),
+(1044,12,102,'unsubscribe','2026-09-10'),
+(1045,12,104,'sent','2026-09-08'),
+(1046,12,104,'open','2026-09-08'),
+(1047,12,104,'click','2026-09-10'),
+(1048,12,105,'sent','2026-09-08'),
+(1049,12,106,'sent','2026-09-08'),
+(1050,12,107,'sent','2026-09-08'),
+(1051,12,108,'sent','2026-09-08'),
+(1052,12,109,'sent','2026-09-08'),
+(1053,12,109,'open','2026-09-09'),
+(1054,12,109,'click','2026-09-08'),
+(1055,12,110,'sent','2026-09-08'),
+(1056,12,110,'open','2026-09-08'),
+(1057,12,111,'sent','2026-09-08'),
+(1058,12,115,'sent','2026-09-08'),
+(1059,12,115,'open','2026-09-08'),
+(1060,12,116,'sent','2026-09-08'),
+(1061,12,117,'sent','2026-09-08'),
+(1062,13,1,'sent','2026-10-06'),
+(1063,13,1,'open','2026-10-07'),
+(1064,13,2,'sent','2026-10-06'),
+(1065,13,2,'open','2026-10-06'),
+(1066,13,3,'sent','2026-10-06'),
+(1067,13,4,'sent','2026-10-06'),
+(1068,13,4,'open','2026-10-07'),
+(1069,13,5,'sent','2026-10-06'),
+(1070,13,5,'open','2026-10-06'),
+(1071,13,6,'sent','2026-10-06'),
+(1072,13,6,'open','2026-10-06'),
+(1073,13,7,'sent','2026-10-06'),
+(1074,13,7,'open','2026-10-06'),
+(1075,13,8,'sent','2026-10-06'),
+(1076,13,9,'sent','2026-10-06'),
+(1077,13,12,'sent','2026-10-06'),
+(1078,13,13,'sent','2026-10-06'),
+(1079,13,13,'open','2026-10-07'),
+(1080,13,14,'sent','2026-10-06'),
+(1081,13,16,'sent','2026-10-06'),
+(1082,13,16,'open','2026-10-07'),
+(1083,13,19,'sent','2026-10-06'),
+(1084,13,20,'sent','2026-10-06'),
+(1085,13,21,'sent','2026-10-06'),
+(1086,13,22,'sent','2026-10-06'),
+(1087,13,23,'sent','2026-10-06'),
+(1088,13,23,'open','2026-10-07'),
+(1089,13,23,'click','2026-10-06'),
+(1090,13,24,'sent','2026-10-06'),
+(1091,13,26,'sent','2026-10-06'),
+(1092,13,27,'sent','2026-10-06'),
+(1093,13,27,'open','2026-10-06'),
+(1094,13,28,'sent','2026-10-06'),
+(1095,13,29,'sent','2026-10-06'),
+(1096,13,35,'sent','2026-10-06'),
+(1097,13,36,'sent','2026-10-06'),
+(1098,13,36,'unsubscribe','2026-10-06'),
+(1099,13,38,'sent','2026-10-06'),
+(1100,13,38,'open','2026-10-06'),
+(1101,13,40,'sent','2026-10-06'),
+(1102,13,41,'sent','2026-10-06'),
+(1103,13,41,'open','2026-10-07'),
+(1104,13,42,'sent','2026-10-06'),
+(1105,13,43,'sent','2026-10-06'),
+(1106,13,43,'open','2026-10-08'),
+(1107,13,45,'sent','2026-10-06'),
+(1108,13,45,'open','2026-10-07'),
+(1109,13,47,'sent','2026-10-06'),
+(1110,13,47,'open','2026-10-08'),
+(1111,13,48,'sent','2026-10-06'),
+(1112,13,50,'sent','2026-10-06'),
+(1113,13,53,'sent','2026-10-06'),
+(1114,13,53,'open','2026-10-08'),
+(1115,13,53,'click','2026-10-07'),
+(1116,13,56,'sent','2026-10-06'),
+(1117,13,57,'sent','2026-10-06'),
+(1118,13,60,'sent','2026-10-06'),
+(1119,13,61,'sent','2026-10-06'),
+(1120,13,62,'sent','2026-10-06'),
+(1121,13,63,'sent','2026-10-06'),
+(1122,13,64,'sent','2026-10-06'),
+(1123,13,64,'open','2026-10-06'),
+(1124,13,65,'sent','2026-10-06'),
+(1125,13,65,'open','2026-10-08'),
+(1126,13,66,'sent','2026-10-06'),
+(1127,13,66,'unsubscribe','2026-10-09'),
+(1128,13,67,'sent','2026-10-06'),
+(1129,13,68,'sent','2026-10-06'),
+(1130,13,68,'open','2026-10-07'),
+(1131,13,70,'sent','2026-10-06'),
+(1132,13,70,'open','2026-10-07'),
+(1133,13,71,'sent','2026-10-06'),
+(1134,13,71,'open','2026-10-07'),
+(1135,13,72,'sent','2026-10-06'),
+(1136,13,72,'open','2026-10-07'),
+(1137,13,73,'sent','2026-10-06'),
+(1138,13,73,'open','2026-10-06'),
+(1139,13,75,'sent','2026-10-06'),
+(1140,13,77,'sent','2026-10-06'),
+(1141,13,77,'open','2026-10-07'),
+(1142,13,78,'sent','2026-10-06'),
+(1143,13,78,'open','2026-10-06'),
+(1144,13,80,'sent','2026-10-06'),
+(1145,13,80,'open','2026-10-06'),
+(1146,13,81,'sent','2026-10-06'),
+(1147,13,82,'sent','2026-10-06'),
+(1148,13,84,'sent','2026-10-06'),
+(1149,13,84,'open','2026-10-06'),
+(1150,13,84,'click','2026-10-07'),
+(1151,13,85,'sent','2026-10-06'),
+(1152,13,85,'open','2026-10-06'),
+(1153,13,86,'sent','2026-10-06'),
+(1154,13,87,'sent','2026-10-06'),
+(1155,13,90,'sent','2026-10-06'),
+(1156,13,90,'open','2026-10-07'),
+(1157,13,91,'sent','2026-10-06'),
+(1158,13,91,'open','2026-10-07'),
+(1159,13,92,'sent','2026-10-06'),
+(1160,13,93,'sent','2026-10-06'),
+(1161,13,93,'open','2026-10-08'),
+(1162,13,94,'sent','2026-10-06'),
+(1163,13,95,'sent','2026-10-06'),
+(1164,13,97,'sent','2026-10-06'),
+(1165,13,98,'sent','2026-10-06'),
+(1166,13,99,'sent','2026-10-06'),
+(1167,13,100,'sent','2026-10-06'),
+(1168,13,100,'open','2026-10-08'),
+(1169,13,102,'sent','2026-10-06'),
+(1170,13,103,'sent','2026-10-06'),
+(1171,13,104,'sent','2026-10-06'),
+(1172,13,104,'open','2026-10-07'),
+(1173,13,106,'sent','2026-10-06'),
+(1174,13,106,'open','2026-10-07'),
+(1175,13,107,'sent','2026-10-06'),
+(1176,13,107,'open','2026-10-07'),
+(1177,13,107,'click','2026-10-06'),
+(1178,13,108,'sent','2026-10-06'),
+(1179,13,109,'sent','2026-10-06'),
+(1180,13,109,'open','2026-10-08'),
+(1181,13,110,'sent','2026-10-06'),
+(1182,13,112,'sent','2026-10-06'),
+(1183,13,113,'sent','2026-10-06'),
+(1184,13,113,'open','2026-10-07'),
+(1185,13,114,'sent','2026-10-06'),
+(1186,13,115,'sent','2026-10-06'),
+(1187,13,117,'sent','2026-10-06'),
+(1188,13,117,'open','2026-10-06'),
+(1189,14,1,'sent','2026-10-29'),
+(1190,14,1,'open','2026-10-29'),
+(1191,14,2,'sent','2026-10-29'),
+(1192,14,3,'sent','2026-10-29'),
+(1193,14,4,'sent','2026-10-29'),
+(1194,14,5,'sent','2026-10-29'),
+(1195,14,6,'sent','2026-10-29'),
+(1196,14,7,'sent','2026-10-29'),
+(1197,14,8,'sent','2026-10-29'),
+(1198,14,9,'sent','2026-10-29'),
+(1199,14,10,'sent','2026-10-29'),
+(1200,14,12,'sent','2026-10-29');
+INSERT INTO email_events (event_id,campaign_id,customer_id,event_type,event_date) VALUES
+(1201,14,13,'sent','2026-10-29'),
+(1202,14,14,'sent','2026-10-29'),
+(1203,14,15,'sent','2026-10-29'),
+(1204,14,16,'sent','2026-10-29'),
+(1205,14,17,'sent','2026-10-29'),
+(1206,14,18,'sent','2026-10-29'),
+(1207,14,19,'sent','2026-10-29'),
+(1208,14,19,'open','2026-10-30'),
+(1209,14,20,'sent','2026-10-29'),
+(1210,14,21,'sent','2026-10-29'),
+(1211,14,22,'sent','2026-10-29'),
+(1212,14,23,'sent','2026-10-29'),
+(1213,14,24,'sent','2026-10-29'),
+(1214,14,26,'sent','2026-10-29'),
+(1215,14,27,'sent','2026-10-29'),
+(1216,14,28,'sent','2026-10-29'),
+(1217,14,28,'open','2026-10-30'),
+(1218,14,28,'click','2026-10-30'),
+(1219,14,29,'sent','2026-10-29'),
+(1220,14,29,'open','2026-10-29'),
+(1221,14,30,'sent','2026-10-29'),
+(1222,14,30,'open','2026-10-31'),
+(1223,14,31,'sent','2026-10-29'),
+(1224,14,32,'sent','2026-10-29'),
+(1225,14,35,'sent','2026-10-29'),
+(1226,14,36,'sent','2026-10-29'),
+(1227,14,37,'sent','2026-10-29'),
+(1228,14,38,'sent','2026-10-29'),
+(1229,14,38,'open','2026-10-29'),
+(1230,14,39,'sent','2026-10-29'),
+(1231,14,39,'open','2026-10-29'),
+(1232,14,39,'click','2026-10-30'),
+(1233,14,40,'sent','2026-10-29'),
+(1234,14,41,'sent','2026-10-29'),
+(1235,14,42,'sent','2026-10-29'),
+(1236,14,43,'sent','2026-10-29'),
+(1237,14,44,'sent','2026-10-29'),
+(1238,14,44,'open','2026-10-29'),
+(1239,14,45,'sent','2026-10-29'),
+(1240,14,45,'open','2026-10-29'),
+(1241,14,46,'sent','2026-10-29'),
+(1242,14,47,'sent','2026-10-29'),
+(1243,14,48,'sent','2026-10-29'),
+(1244,14,48,'open','2026-10-30'),
+(1245,14,50,'sent','2026-10-29'),
+(1246,14,51,'sent','2026-10-29'),
+(1247,14,51,'open','2026-10-29'),
+(1248,14,52,'sent','2026-10-29'),
+(1249,14,53,'sent','2026-10-29'),
+(1250,14,53,'open','2026-10-31'),
+(1251,14,53,'click','2026-10-29'),
+(1252,14,54,'sent','2026-10-29'),
+(1253,14,54,'open','2026-10-29'),
+(1254,14,54,'click','2026-10-31'),
+(1255,14,55,'sent','2026-10-29'),
+(1256,14,55,'open','2026-10-31'),
+(1257,14,56,'sent','2026-10-29'),
+(1258,14,57,'sent','2026-10-29'),
+(1259,14,57,'open','2026-10-29'),
+(1260,14,58,'sent','2026-10-29'),
+(1261,14,58,'open','2026-10-29'),
+(1262,14,60,'sent','2026-10-29'),
+(1263,14,61,'sent','2026-10-29'),
+(1264,14,62,'sent','2026-10-29'),
+(1265,14,62,'open','2026-10-31'),
+(1266,14,63,'sent','2026-10-29'),
+(1267,14,64,'sent','2026-10-29'),
+(1268,14,64,'open','2026-10-29'),
+(1269,14,65,'sent','2026-10-29'),
+(1270,14,66,'sent','2026-10-29'),
+(1271,14,66,'open','2026-10-30'),
+(1272,14,66,'click','2026-10-31'),
+(1273,14,67,'sent','2026-10-29'),
+(1274,14,67,'open','2026-10-31'),
+(1275,14,67,'click','2026-10-30'),
+(1276,14,68,'sent','2026-10-29'),
+(1277,14,70,'sent','2026-10-29'),
+(1278,14,71,'sent','2026-10-29'),
+(1279,14,71,'open','2026-10-30'),
+(1280,14,72,'sent','2026-10-29'),
+(1281,14,72,'open','2026-10-31'),
+(1282,14,73,'sent','2026-10-29'),
+(1283,14,73,'open','2026-10-30'),
+(1284,14,74,'sent','2026-10-29'),
+(1285,14,75,'sent','2026-10-29'),
+(1286,14,77,'sent','2026-10-29'),
+(1287,14,78,'sent','2026-10-29'),
+(1288,14,79,'sent','2026-10-29'),
+(1289,14,79,'open','2026-10-30'),
+(1290,14,80,'sent','2026-10-29'),
+(1291,14,81,'sent','2026-10-29'),
+(1292,14,82,'sent','2026-10-29'),
+(1293,14,84,'sent','2026-10-29'),
+(1294,14,84,'open','2026-10-30'),
+(1295,14,84,'click','2026-10-29'),
+(1296,14,85,'sent','2026-10-29'),
+(1297,14,86,'sent','2026-10-29'),
+(1298,14,86,'open','2026-10-30'),
+(1299,14,86,'click','2026-10-29'),
+(1300,14,87,'sent','2026-10-29'),
+(1301,14,88,'sent','2026-10-29'),
+(1302,14,88,'open','2026-10-30'),
+(1303,14,89,'sent','2026-10-29'),
+(1304,14,90,'sent','2026-10-29'),
+(1305,14,90,'open','2026-10-31'),
+(1306,14,91,'sent','2026-10-29'),
+(1307,14,92,'sent','2026-10-29'),
+(1308,14,93,'sent','2026-10-29'),
+(1309,14,94,'sent','2026-10-29'),
+(1310,14,95,'sent','2026-10-29'),
+(1311,14,97,'sent','2026-10-29'),
+(1312,14,98,'sent','2026-10-29'),
+(1313,14,98,'open','2026-10-31'),
+(1314,14,99,'sent','2026-10-29'),
+(1315,14,99,'open','2026-10-30'),
+(1316,14,100,'sent','2026-10-29'),
+(1317,14,100,'open','2026-10-29'),
+(1318,14,100,'click','2026-10-31'),
+(1319,14,101,'sent','2026-10-29'),
+(1320,14,101,'open','2026-10-29'),
+(1321,14,102,'sent','2026-10-29'),
+(1322,14,103,'sent','2026-10-29'),
+(1323,14,103,'open','2026-10-31'),
+(1324,14,103,'unsubscribe','2026-10-30'),
+(1325,14,104,'sent','2026-10-29'),
+(1326,14,104,'unsubscribe','2026-10-29'),
+(1327,14,105,'sent','2026-10-29'),
+(1328,14,105,'open','2026-10-29'),
+(1329,14,106,'sent','2026-10-29'),
+(1330,14,106,'open','2026-10-30'),
+(1331,14,106,'click','2026-10-29'),
+(1332,14,107,'sent','2026-10-29'),
+(1333,14,108,'sent','2026-10-29'),
+(1334,14,109,'sent','2026-10-29'),
+(1335,14,110,'sent','2026-10-29'),
+(1336,14,110,'open','2026-10-31'),
+(1337,14,111,'sent','2026-10-29'),
+(1338,14,111,'open','2026-10-30'),
+(1339,14,112,'sent','2026-10-29'),
+(1340,14,113,'sent','2026-10-29'),
+(1341,14,114,'sent','2026-10-29'),
+(1342,14,114,'unsubscribe','2026-10-30'),
+(1343,14,115,'sent','2026-10-29'),
+(1344,14,116,'sent','2026-10-29'),
+(1345,14,116,'open','2026-10-31'),
+(1346,14,116,'click','2026-10-29'),
+(1347,14,117,'sent','2026-10-29'),
+(1348,14,117,'open','2026-10-31'),
+(1349,14,117,'click','2026-10-29');
+INSERT INTO old_import (import_id,raw_email,imported_on) VALUES
+(1,'SARAH@OLDSHOP.COM','2024-11-02'),
+(2,'tom_w@oldshop.com','2024-11-02'),
+(3,'not-an-email','2024-11-02');</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+<script>
+window.addEventListener("error",e=>{const n=document.getElementById("engineNote");if(n&&!n.dataset.fatal){n.hidden=false;n.textContent="Something broke on the page: "+(e.message||e);}});
+// Shared result comparison (inlined into the page by build.js and used by test.js).
+// A result is {columns:[], values:[[...]]}. Returns {ok, msg, detail}.
+function normVal(v) {
+  if (v === null || v === undefined) return "∅NULL";
+  if (typeof v === "number") return "n:" + (Math.round(v * 100) / 100);
+  const t = String(v).trim();
+  if (t !== "" && !isNaN(Number(t)) && /^-?\d+(\.\d+)?$/.test(t)) return "n:" + (Math.round(Number(t) * 100) / 100);
+  return "s:" + t;
+}
+function compareResults(got, exp, ordered) {
+  if (!got) return { ok: false, msg: "Your query didn't return any rows or columns. If it was a SELECT, check the WHERE isn't filtering everything out." };
+  const gc = got.columns.length, ec = exp.columns.length;
+  if (gc !== ec) return { ok: false, msg: `You returned ${gc} column${gc === 1 ? "" : "s"}, the request needs ${ec}.`, cols: true };
+  let gv = got.values.map(r => r.map(normVal));
+  const ev = exp.values.map(r => r.map(normVal));
+  // allow columns in any order: map each expected column to a got column with the same values
+  const sig = (rows, i) => rows.map(r => r[i]).slice().sort().join("|");
+  const esig = exp.columns.map((_, i) => sig(ev, i)), gsig = got.columns.map((_, i) => sig(gv, i));
+  const used = new Set(), map = [];
+  for (let i = 0; i < ec; i++) { let j = gsig.findIndex((s, k) => !used.has(k) && s === esig[i]); if (j < 0) j = -1; else used.add(j); map.push(j); }
+  if (map.every(j => j >= 0)) gv = gv.map(r => map.map(j => r[j]));
+  const key = r => JSON.stringify(r);
+  if (gv.length !== ev.length) {
+    const d = diffRows(gv, ev, key);
+    return { ok: false, msg: `You returned ${gv.length} row${gv.length === 1 ? "" : "s"}, the answer has ${ev.length}.`, detail: d };
+  }
+  if (ordered) {
+    const same = gv.every((r, i) => key(r) === key(ev[i]));
+    if (same) return { ok: true };
+    const sameSet = JSON.stringify(gv.map(key).sort()) === JSON.stringify(ev.map(key).sort());
+    if (sameSet) return { ok: false, msg: "Right rows, wrong order. Check your ORDER BY (and the tie-breaker, if the request mentions one)." };
+    return { ok: false, msg: "Right number of rows, but some values differ.", detail: diffRows(gv, ev, key) };
+  }
+  const a = gv.map(key).sort(), b = ev.map(key).sort();
+  if (JSON.stringify(a) === JSON.stringify(b)) return { ok: true };
+  return { ok: false, msg: "Right number of rows, but some values differ.", detail: diffRows(gv, ev, key) };
+}
+function diffRows(gv, ev, key) {
+  const count = new Map();
+  for (const r of ev) count.set(key(r), (count.get(key(r)) || 0) + 1);
+  let extra = 0;
+  for (const r of gv) { const k = key(r); if (count.get(k)) count.set(k, count.get(k) - 1); else extra++; }
+  let missing = 0; for (const v of count.values()) missing += v;
+  return { extra, missing };
+}
+
+const LEVELS = [{"id":"l1","n":1,"bolt":"Lesson 1","title":"Pulling columns","short":"SELECT, FROM","learn":"\n<p>A table is a spreadsheet tab. Every row is one thing (one customer, one order, one email event) and every column is one fact about it. <code>SELECT</code> says which columns you want, <code>FROM</code> says which table they live in.</p>\n<pre>SELECT first_name, email\nFROM customers;</pre>\n<p>Read it out loud as \"give me first name and email from the customers table\". The database hands back every row, but only those two columns.</p>\n<pre>SELECT *\nFROM campaigns;</pre>\n<p>The star means \"every column\". It's handy for a first look at a table you don't know yet. In real work you name the columns, because exports with 40 columns nobody asked for annoy everyone.</p>\n<h4>In a CRM job</h4>\n<p>This is the \"can you pull me a list\" request. In Klaviyo or ActiveCampaign you'd export a segment; with SQL you go straight to the source and choose the columns.</p>\n<h4>Rules that trip people up</h4>\n<ul><li>Columns are separated by commas, with no comma after the last one.</li><li>Column and table names must match exactly. Look at the Schema panel on the right whenever you're unsure.</li><li>The semicolon ends the query. Most tools forgive you if you forget it.</li></ul>","tasks":[{"id":"1.1","from":"Head of CRM","ask":"Before our planning meeting, can you show me everything in the campaigns table? I want to see every column for every campaign we've sent.","sol":"SELECT * FROM campaigns;","hints":["You want every column, so you don't need to list them.","SELECT * FROM table_name;"]},{"id":"1.2","from":"Email Exec","ask":"I'm checking a mail merge. Can you pull the first name and email of every customer?","sol":"SELECT first_name, email FROM customers;","hints":["Two columns, one table.","SELECT column_a, column_b FROM customers;"]},{"id":"1.3","from":"Copywriter","ask":"I'm reviewing our subject lines. Give me the campaign name and subject line for every campaign.","sol":"SELECT name, subject_line FROM campaigns;","hints":["Check the Schema panel for the exact column names in campaigns.","The columns are called name and subject_line."]},{"id":"1.4","from":"Finance","ask":"Send me order id, order date and amount for every order.","sol":"SELECT order_id, order_date, amount FROM orders;","hints":["Three columns from the orders table."]}]},{"id":"l2","n":2,"bolt":"Lesson 2","title":"Filtering numbers and dates","short":"WHERE, =, >, BETWEEN, IN","learn":"\n<p><code>WHERE</code> keeps only the rows that pass a test. It goes after <code>FROM</code>.</p>\n<pre>SELECT order_id, amount\nFROM orders\nWHERE amount > 50;</pre>\n<table class=\"ref\"><tr><th>Operator</th><th>Means</th><th>Example</th></tr>\n<tr><td><code>=  !=  &lt;  &lt;=  &gt;  &gt;=</code></td><td>compare</td><td><code>amount &gt;= 29</code></td></tr>\n<tr><td><code>BETWEEN a AND b</code></td><td>in a range, both ends included</td><td><code>amount BETWEEN 20 AND 30</code></td></tr>\n<tr><td><code>IN (a, b, c)</code></td><td>matches any value in the list</td><td><code>customer_id IN (12, 27, 45)</code></td></tr>\n<tr><td><code>AND</code> / <code>OR</code></td><td>combine tests</td><td><code>amount &gt; 20 AND quantity = 2</code></td></tr></table>\n<h4>Dates</h4>\n<p>Dates in this database are text written year-month-day, like <code>'2026-10-01'</code>. Because that format sorts in time order, ordinary comparisons work. Put dates in single quotes.</p>\n<pre>WHERE signup_date >= '2026-10-01'\n  AND signup_date <= '2026-10-31'</pre>\n<h4>In a CRM job</h4>\n<p>Every segment you've built in an ESP is a <code>WHERE</code> clause underneath: \"placed an order over £50\", \"signed up in the last 30 days\", \"is in this list of ids\".</p>","tasks":[{"id":"2.1","from":"Head of CRM","ask":"Which orders were over £50? Show order_id, customer_id and amount.","sol":"SELECT order_id, customer_id, amount FROM orders WHERE amount > 50;","hints":["Filter with WHERE on the amount column.","WHERE amount > 50"]},{"id":"2.2","from":"Growth Manager","ask":"Who signed up in October 2026? Show customer_id, first_name and signup_date.","sol":"SELECT customer_id, first_name, signup_date FROM customers WHERE signup_date BETWEEN '2026-10-01' AND '2026-10-31';","hints":["October runs from '2026-10-01' to '2026-10-31'. Dates go in quotes.","WHERE signup_date BETWEEN '2026-10-01' AND '2026-10-31'"]},{"id":"2.3","from":"Customer Service","ask":"Three customers have complained about a late delivery: ids 12, 27 and 45. Show every column of every order they've placed.","sol":"SELECT * FROM orders WHERE customer_id IN (12, 27, 45);","hints":["IN lets you match a list of values.","WHERE customer_id IN (12, 27, 45)"]},{"id":"2.4","from":"Head of CRM","ask":"List the campaigns sent before 1 June 2026: name and send_date.","sol":"SELECT name, send_date FROM campaigns WHERE send_date < '2026-06-01';","hints":["'Before' means strictly less than.","WHERE send_date < '2026-06-01'"]},{"id":"2.5","from":"Pricing Analyst","ask":"Show order_id and amount for orders between £20 and £30, including orders of exactly £20 or £30.","sol":"SELECT order_id, amount FROM orders WHERE amount BETWEEN 20 AND 30;","hints":["BETWEEN includes both ends."]}]},{"id":"l3","n":3,"bolt":"Lesson 3","title":"Filtering text","short":"=, !=, LIKE, %, AND/OR","learn":"\n<p>Text values go in single quotes. <code>WHERE status = 'cancelled'</code> finds exact matches. In this database text matching is case sensitive with <code>=</code>, so <code>'Cancelled'</code> finds nothing.</p>\n<h4>LIKE and wildcards</h4>\n<p><code>LIKE</code> matches a pattern. <code>%</code> means \"any number of characters (including none)\" and <code>_</code> means \"exactly one character\".</p>\n<table class=\"ref\"><tr><th>Pattern</th><th>Matches</th></tr>\n<tr><td><code>email LIKE '%@gmail.com'</code></td><td>ends with @gmail.com</td></tr>\n<tr><td><code>subject_line LIKE '%sleep%'</code></td><td>contains \"sleep\" anywhere</td></tr>\n<tr><td><code>first_name LIKE 'J%'</code></td><td>starts with J</td></tr></table>\n<p>In SQLite (the engine here) <code>LIKE</code> ignores upper and lower case for plain letters. Other databases, like PostgreSQL, don't, so you'd use <code>ILIKE</code> there.</p>\n<h4>Combining tests</h4>\n<p><code>AND</code> needs both to be true. <code>OR</code> needs either. When you mix them, use brackets so it means what you think:</p>\n<pre>WHERE status = 'active'\n  AND (city = 'Leeds' OR city = 'Manchester')</pre>\n<p>Without the brackets, SQL does the AND first and you'd get every Manchester customer whatever their status. A shorter way to write the brackets part is <code>city IN ('Leeds', 'Manchester')</code>.</p>\n<h4>In a CRM job</h4>\n<p>Gmail-only sends during a deliverability problem, everyone except one source, subject line audits. All text filters.</p>","tasks":[{"id":"3.1","from":"Retention Lead","ask":"Pull the first_name and email of every cancelled customer.","sol":"SELECT first_name, email FROM customers WHERE status = 'cancelled';","hints":["The status column holds values like 'active' and 'cancelled', all lower case."]},{"id":"3.2","from":"Deliverability","ask":"Gmail is bouncing some of our mail. Show customer_id and email for everyone with a Gmail address.","sol":"SELECT customer_id, email FROM customers WHERE email LIKE '%@gmail.com';","hints":["You need emails that END with @gmail.com.","WHERE email LIKE '%@gmail.com'"]},{"id":"3.3","from":"Growth Manager","ask":"Show customer_id and source for everyone who did NOT come from Instagram.","sol":"SELECT customer_id, source FROM customers WHERE source != 'Instagram';","hints":["Not equal is != (or <>)."]},{"id":"3.4","from":"Copywriter","ask":"Which campaigns mention sleep anywhere in the subject line? Show name and subject_line.","sol":"SELECT name, subject_line FROM campaigns WHERE subject_line LIKE '%sleep%';","hints":["Wildcards on both sides find the word anywhere.","LIKE ignores case here, so '%sleep%' also finds 'Sleep'."]},{"id":"3.5","from":"Events Team","ask":"We're running a London event for referral fans. Show first_name, email for ACTIVE customers in London who came from Referral.","sol":"SELECT first_name, email FROM customers WHERE status = 'active' AND city = 'London' AND source = 'Referral';","hints":["Three conditions, all must be true.","Join them with AND."]},{"id":"3.6","from":"Events Team","ask":"Now the north: first_name, city for active customers in Manchester or Leeds.","sol":"SELECT first_name, city FROM customers WHERE status = 'active' AND city IN ('Manchester', 'Leeds');","hints":["Careful mixing AND with OR. Use brackets or IN.","WHERE status = 'active' AND city IN ('Manchester', 'Leeds')"]}]},{"id":"l4","n":4,"bolt":"Lessons 4 and 5","title":"Sorting and top lists","short":"DISTINCT, ORDER BY, LIMIT, OFFSET","learn":"\n<p><code>DISTINCT</code> removes duplicate rows, so <code>SELECT DISTINCT city FROM customers</code> lists each city once.</p>\n<p><code>ORDER BY</code> sorts the result. <code>ASC</code> (smallest first, A to Z, oldest date first) is the default; <code>DESC</code> flips it. You can sort by several columns: the second only matters when the first is tied.</p>\n<pre>SELECT order_id, amount\nFROM orders\nORDER BY amount DESC, order_id ASC\nLIMIT 10;</pre>\n<p><code>LIMIT 10</code> keeps the first 10 rows after sorting. <code>OFFSET 10</code> skips 10 first, which is how apps page through results.</p>\n<h4>Order of the clauses</h4>\n<p>Always write them in this order: <code>SELECT … FROM … WHERE … ORDER BY … LIMIT … OFFSET</code>.</p>\n<h4>Why tie-breakers matter</h4>\n<p>If ten orders are all £78 and you ask for the top 5, which 5 you get is luck. Real analysts add a second sort column so the answer is the same every time. Some tasks here ask for one.</p>\n<h4>In a CRM job</h4>\n<p>\"Top 20 customers\", \"the most recent signups\", \"what sources do we even have?\" all live here.</p>","tasks":[{"id":"4.1","from":"Head of CRM","ask":"What acquisition sources do we have? Each source once, please.","sol":"SELECT DISTINCT source FROM customers;","hints":["DISTINCT goes straight after SELECT."]},{"id":"4.2","from":"Finance","ask":"Show the 10 biggest orders: order_id, customer_id, amount. Largest first. If two have the same amount, the lower order_id comes first.","sol":"SELECT order_id, customer_id, amount FROM orders ORDER BY amount DESC, order_id ASC LIMIT 10;","ordered":true,"hints":["Sort by two columns, then limit.","ORDER BY amount DESC, order_id ASC LIMIT 10"]},{"id":"4.3","from":"Founder","ask":"Who are our 5 newest signups? first_name, signup_date, newest first.","sol":"SELECT first_name, signup_date FROM customers ORDER BY signup_date DESC LIMIT 5;","ordered":true,"hints":["Newest date first is DESC."]},{"id":"4.4","from":"Ops","ask":"List the cities we have customers in, each once, A to Z.","sol":"SELECT DISTINCT city FROM customers ORDER BY city;","ordered":true,"hints":["DISTINCT and ORDER BY together."]},{"id":"4.5","from":"Developer","ask":"I'm testing pagination. Give me page 2 of customers when each page shows 10, sorted by customer_id: customer_id and email.","sol":"SELECT customer_id, email FROM customers ORDER BY customer_id LIMIT 10 OFFSET 10;","ordered":true,"hints":["Page 2 skips the first 10.","LIMIT 10 OFFSET 10"]}]},{"id":"l5","n":5,"bolt":"Lesson 6","title":"Joining tables","short":"INNER JOIN … ON","learn":"\n<p>Real data is split across tables so nothing is stored twice. Orders don't repeat the customer's name; they store <code>customer_id</code>, which points at a row in <code>customers</code>. A join puts them back together.</p>\n<pre>SELECT orders.order_id, customers.first_name, orders.amount\nFROM orders\nINNER JOIN customers\n  ON orders.customer_id = customers.customer_id;</pre>\n<p>The <code>ON</code> line says which columns should match. An <code>INNER JOIN</code> keeps only rows that have a match on both sides.</p>\n<h4>Aliases save typing</h4>\n<pre>SELECT o.order_id, c.first_name, o.amount\nFROM orders o\nJOIN customers c ON o.customer_id = c.customer_id;</pre>\n<p><code>JOIN</code> on its own means <code>INNER JOIN</code>. When both tables have a column with the same name (like <code>customer_id</code>), you must say which one you mean: <code>c.customer_id</code>.</p>\n<h4>The tables here</h4>\n<p><code>orders.customer_id</code> → <code>customers.customer_id</code><br><code>email_events.customer_id</code> → <code>customers.customer_id</code><br><code>email_events.campaign_id</code> → <code>campaigns.campaign_id</code></p>\n<p>You can chain joins: start from one table and add a <code>JOIN … ON</code> line for each extra table.</p>\n<h4>In a CRM job</h4>\n<p>Almost everything interesting needs a join: who clicked what, what each segment spent, which campaign drove the order.</p>","tasks":[{"id":"5.1","from":"Customer Service","ask":"Show every order with the customer's first name: order_id, first_name, amount.","sol":"SELECT o.order_id, c.first_name, o.amount FROM orders o JOIN customers c ON o.customer_id = c.customer_id;","hints":["orders.customer_id matches customers.customer_id.","FROM orders o JOIN customers c ON o.customer_id = c.customer_id"]},{"id":"5.2","from":"Email Exec","ask":"List every click with the name of the campaign it came from: campaign name and customer_id.","sol":"SELECT c.name, e.customer_id FROM email_events e JOIN campaigns c ON e.campaign_id = c.campaign_id WHERE e.event_type = 'click';","hints":["Join email_events to campaigns on campaign_id, then filter event_type.","WHERE e.event_type = 'click'"]},{"id":"5.3","from":"Growth Manager","ask":"Is TikTok bringing buyers? Show order_id and amount for every order placed by a customer whose source is TikTok.","sol":"SELECT o.order_id, o.amount FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.source = 'TikTok';","hints":["The source lives on customers, the amount on orders."]},{"id":"5.4","from":"Head of CRM","ask":"Who unsubscribed from the 'Halloween Flash Sale' campaign? Show first_name and email.","sol":"SELECT cu.first_name, cu.email FROM email_events e JOIN campaigns ca ON e.campaign_id = ca.campaign_id JOIN customers cu ON e.customer_id = cu.customer_id WHERE ca.name = 'Halloween Flash Sale' AND e.event_type = 'unsubscribe';","hints":["Three tables: email_events in the middle, campaigns for the name, customers for the email.","Two JOIN lines, then WHERE ca.name = 'Halloween Flash Sale' AND e.event_type = 'unsubscribe'"]}]},{"id":"l6","n":6,"bolt":"Lesson 7","title":"Keeping rows with no match","short":"LEFT JOIN, finding what's missing","learn":"\n<p>An <code>INNER JOIN</code> drops rows that have no partner. Leads with no orders vanish. Often those are exactly the people you're after.</p>\n<p><code>LEFT JOIN</code> keeps every row from the first (left) table. Where there's no match, the columns from the right table come back empty (<code>NULL</code>).</p>\n<pre>SELECT c.customer_id, c.first_name, o.order_id\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id;</pre>\n<h4>The \"never did X\" pattern</h4>\n<p>Left join, then keep only rows where the right side is empty. This is one of the most used patterns in CRM work.</p>\n<pre>SELECT c.customer_id, c.email\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id\nWHERE o.order_id IS NULL;</pre>\n<p>That's \"signed up but never bought\".</p>\n<h4>ON versus WHERE</h4>\n<p>A condition about the right table in <code>WHERE</code> runs after the join and throws away the empty rows. Put it in <code>ON</code> instead when you want to match only some rows but still keep everyone:</p>\n<pre>LEFT JOIN email_events e\n  ON e.campaign_id = ca.campaign_id\n AND e.event_type = 'click'</pre>\n<p><code>RIGHT JOIN</code> and <code>FULL JOIN</code> exist too, but you can nearly always swap the table order and use <code>LEFT JOIN</code>, which is what most analysts do.</p>","tasks":[{"id":"6.1","from":"Analyst","ask":"Show every customer with their orders, including customers who have never ordered: customer_id, first_name, order_id.","sol":"SELECT c.customer_id, c.first_name, o.order_id FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id;","hints":["Start FROM customers so they're all kept.","FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id"]},{"id":"6.2","from":"Head of CRM","ask":"I want a nurture flow for people who signed up but never bought. Show customer_id and email of everyone with no orders at all.","sol":"SELECT c.customer_id, c.email FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL;","hints":["Left join to orders, then keep rows where the order side is empty.","WHERE o.order_id IS NULL"]},{"id":"6.3","from":"Deliverability","ask":"Which customers have never been sent a single email? Show customer_id, email and email_opt_in. Each customer once.","sol":"SELECT c.customer_id, c.email, c.email_opt_in FROM customers c LEFT JOIN email_events e ON e.customer_id = c.customer_id WHERE e.event_id IS NULL;","hints":["Same pattern as 6.2, but against email_events."]},{"id":"6.4","from":"Email Exec","ask":"Which campaigns got zero clicks? Show the campaign name.","sol":"SELECT ca.name FROM campaigns ca LEFT JOIN email_events e ON e.campaign_id = ca.campaign_id AND e.event_type = 'click' WHERE e.event_id IS NULL;","hints":["Put the click condition in the ON line, not WHERE.","LEFT JOIN email_events e ON e.campaign_id = ca.campaign_id AND e.event_type = 'click' WHERE e.event_id IS NULL"]}]},{"id":"l7","n":7,"bolt":"Lesson 8","title":"Missing values","short":"NULL, IS NULL, COALESCE","learn":"\n<p><code>NULL</code> means \"no value\". It isn't zero and it isn't an empty string. It's unknown.</p>\n<p>Because it's unknown, <code>phone = NULL</code> is never true, not even for missing phones. You must write <code>IS NULL</code> or <code>IS NOT NULL</code>.</p>\n<pre>SELECT first_name FROM customers\nWHERE phone IS NULL;</pre>\n<p>Another trap: <code>WHERE discount_code != 'BF25'</code> also drops the rows where <code>discount_code</code> is NULL, because \"unknown is not BF25\" is unknown, not true.</p>\n<h4>COALESCE fills the gaps</h4>\n<p><code>COALESCE(a, b)</code> returns <code>a</code> unless it's NULL, then <code>b</code>. Great for clean exports:</p>\n<pre>SELECT first_name, COALESCE(phone, 'none') AS phone\nFROM customers;</pre>\n<h4>In a CRM job</h4>\n<p>Missing data is the job: no phone means no SMS, no cancel reason means a broken exit survey, no last order means a lead. Data-quality checks are mostly NULL checks.</p>","tasks":[{"id":"7.1","from":"SMS Lead","ask":"How big is our SMS gap? Show customer_id and first_name of everyone with no phone number.","sol":"SELECT customer_id, first_name FROM customers WHERE phone IS NULL;","hints":["Use IS NULL, never = NULL."]},{"id":"7.2","from":"SMS Lead","ask":"For an SMS test I need customers who have a phone number AND are opted in to email: first_name, phone.","sol":"SELECT first_name, phone FROM customers WHERE phone IS NOT NULL AND email_opt_in = 1;","hints":["IS NOT NULL plus a second condition. email_opt_in is 1 for yes, 0 for no."]},{"id":"7.3","from":"Finance","ask":"Which orders used a discount code? Show order_id, discount_code, amount.","sol":"SELECT order_id, discount_code, amount FROM orders WHERE discount_code IS NOT NULL;","hints":["Orders without a code have NULL there."]},{"id":"7.4","from":"Retention Lead","ask":"Our exit survey might be broken. Show customer_id and email of cancelled customers who left no cancel reason.","sol":"SELECT customer_id, email FROM customers WHERE status = 'cancelled' AND cancel_reason IS NULL;","hints":["Two conditions: the status, and the missing reason."]},{"id":"7.5","from":"Ops","ask":"Export first_name and phone for every customer, but where the phone is missing show the text 'none' instead.","sol":"SELECT first_name, COALESCE(phone, 'none') FROM customers;","hints":["COALESCE(phone, 'none')"]}]},{"id":"l8","n":8,"bolt":"Lesson 9","title":"Calculated columns","short":"maths, AS, ||, dates","learn":"\n<p>You can calculate in <code>SELECT</code> and in <code>WHERE</code>. <code>AS</code> gives the result a readable column name.</p>\n<pre>SELECT order_id, ROUND(amount / 1.2, 2) AS amount_ex_vat\nFROM orders;</pre>\n<table class=\"ref\"><tr><th>You want</th><th>SQLite</th></tr>\n<tr><td>maths</td><td><code>+ - * /</code>, <code>ROUND(x, 2)</code></td></tr>\n<tr><td>join text</td><td><code>first_name || ' ' || last_name</code></td></tr>\n<tr><td>upper / lower case</td><td><code>UPPER(x)</code>, <code>LOWER(x)</code></td></tr>\n<tr><td>part of text</td><td><code>SUBSTR(signup_date, 1, 7)</code> gives '2026-10'</td></tr>\n<tr><td>a date 60 days before</td><td><code>DATE('2026-11-01', '-60 days')</code></td></tr>\n<tr><td>days between two dates</td><td><code>JULIANDAY(b) - JULIANDAY(a)</code></td></tr></table>\n<h4>Watch out for whole-number division</h4>\n<p>In SQLite <code>3 / 4</code> is <code>0</code>, because both are whole numbers. Write <code>3.0 / 4</code> or multiply by <code>100.0</code> first to get decimals. This bites everyone working out rates.</p>\n<h4>Date functions vary by database</h4>\n<p>SQLite uses <code>DATE()</code> and <code>JULIANDAY()</code>. Others use <code>DATEADD</code>, <code>DATEDIFF</code> or <code>INTERVAL</code>. The idea is the same; look up the spelling for whichever database a job uses. Treat \"today\" as <b>1 November 2026</b> in this lab.</p>","tasks":[{"id":"8.1","from":"Finance","ask":"Show order_id, amount, and the amount without 20% VAT rounded to 2 decimal places.","sol":"SELECT order_id, amount, ROUND(amount / 1.2, 2) AS amount_ex_vat FROM orders;","hints":["Price without VAT is the amount divided by 1.2.","ROUND(amount / 1.2, 2)"]},{"id":"8.2","from":"Email Exec","ask":"I need a single full name column (first and last name with a space between) plus email, for every customer.","sol":"SELECT first_name || ' ' || last_name AS full_name, email FROM customers;","hints":["|| joins text together. Don't forget the space in quotes."]},{"id":"8.3","from":"Retention Lead","ask":"For active customers, show customer_id, last_order_date and how many days it's been since their last order, as of 2026-11-01, as a whole number.","sol":"SELECT customer_id, last_order_date, CAST(JULIANDAY('2026-11-01') - JULIANDAY(last_order_date) AS INTEGER) AS days_since FROM customers WHERE status = 'active';","hints":["JULIANDAY('2026-11-01') - JULIANDAY(last_order_date) gives days.","Wrap it in CAST(... AS INTEGER) for a whole number."]},{"id":"8.4","from":"Analyst","ask":"Show customer_id and the signup month in the format YYYY-MM (like 2026-10) for every customer.","sol":"SELECT customer_id, SUBSTR(signup_date, 1, 7) AS signup_month FROM customers;","hints":["The first 7 characters of '2026-10-14' are '2026-10'.","SUBSTR(signup_date, 1, 7)"]},{"id":"8.5","from":"Head of CRM","ask":"Find our quietly lapsing customers: active customers whose last order was more than 60 days before 2026-11-01. Show customer_id, first_name, last_order_date.","sol":"SELECT customer_id, first_name, last_order_date FROM customers WHERE status = 'active' AND last_order_date < DATE('2026-11-01', '-60 days');","hints":["DATE('2026-11-01', '-60 days') gives the cut-off date.","WHERE status = 'active' AND last_order_date < DATE('2026-11-01', '-60 days')"]}]},{"id":"l9","n":9,"bolt":"Lesson 10","title":"Counting and totals","short":"COUNT, SUM, AVG, MIN, MAX","learn":"\n<p>Aggregate functions squash many rows into one number.</p>\n<table class=\"ref\"><tr><th>Function</th><th>Gives</th></tr>\n<tr><td><code>COUNT(*)</code></td><td>number of rows</td></tr>\n<tr><td><code>COUNT(phone)</code></td><td>number of rows where phone is not NULL</td></tr>\n<tr><td><code>COUNT(DISTINCT customer_id)</code></td><td>number of different customers</td></tr>\n<tr><td><code>SUM(amount)</code>, <code>AVG(amount)</code></td><td>total, average</td></tr>\n<tr><td><code>MIN(x)</code>, <code>MAX(x)</code></td><td>smallest, largest (works on dates too)</td></tr></table>\n<pre>SELECT COUNT(*) AS orders, SUM(amount) AS revenue\nFROM orders\nWHERE order_date >= '2026-10-01';</pre>\n<h4>Rows versus people</h4>\n<p>The biggest reporting mistake in email data: counting events when you meant people. Someone who opens an email three times creates three open events. \"How many people opened\" is <code>COUNT(DISTINCT customer_id)</code>.</p>\n<h4>In a CRM job</h4>\n<p>Every number on a weekly report is one of these: list size, revenue, AOV (average order value), unique clickers.</p>","tasks":[{"id":"9.1","from":"Founder","ask":"How many rows are in the customers table? One number.","sol":"SELECT COUNT(*) FROM customers;","hints":["COUNT(*)"]},{"id":"9.2","from":"Finance","ask":"Total revenue from all orders, and the average order value rounded to 2 decimal places. Two columns, one row.","sol":"SELECT SUM(amount) AS revenue, ROUND(AVG(amount), 2) AS aov FROM orders;","hints":["SUM and AVG in the same SELECT, separated by a comma."]},{"id":"9.3","from":"SMS Lead","ask":"How many customers have a phone number? Use COUNT on the column, not a WHERE.","sol":"SELECT COUNT(phone) FROM customers;","hints":["COUNT(column) skips NULLs."]},{"id":"9.4","from":"Analyst","ask":"What are the first and the most recent order dates? Two columns.","sol":"SELECT MIN(order_date), MAX(order_date) FROM orders;","hints":["MIN and MAX work on dates."]},{"id":"9.5","from":"Head of CRM","ask":"How many different customers have ever clicked an email? People, not clicks.","sol":"SELECT COUNT(DISTINCT customer_id) FROM email_events WHERE event_type = 'click';","hints":["COUNT(DISTINCT customer_id) with a WHERE on event_type."]}]},{"id":"l10","n":10,"bolt":"Lesson 11","title":"Grouping","short":"GROUP BY, HAVING","learn":"\n<p><code>GROUP BY</code> runs the aggregate once per group instead of once for the whole table.</p>\n<pre>SELECT source, COUNT(*) AS customers\nFROM customers\nGROUP BY source;</pre>\n<p>One row per source, each with its own count. The rule: every column in <code>SELECT</code> is either in the <code>GROUP BY</code> or inside an aggregate like <code>COUNT</code> or <code>SUM</code>.</p>\n<h4>HAVING filters groups</h4>\n<p><code>WHERE</code> filters rows before grouping. <code>HAVING</code> filters the groups after, so it can use aggregates:</p>\n<pre>SELECT customer_id, COUNT(*) AS orders\nFROM orders\nGROUP BY customer_id\nHAVING COUNT(*) >= 5;</pre>\n<p>You can't write <code>WHERE COUNT(*) >= 5</code>; the counting hasn't happened yet at that point.</p>\n<h4>In a CRM job</h4>\n<p>Revenue by product, list growth by month, performance by campaign, customers by source. Most report tables are a <code>GROUP BY</code>.</p>","tasks":[{"id":"10.1","from":"Growth Manager","ask":"How many customers came from each source? source and the count.","sol":"SELECT source, COUNT(*) FROM customers GROUP BY source;","hints":["GROUP BY source"]},{"id":"10.2","from":"Founder","ask":"Revenue by product, highest revenue first. product and total revenue.","sol":"SELECT product, SUM(amount) AS revenue FROM orders GROUP BY product ORDER BY revenue DESC;","ordered":true,"hints":["SUM(amount) grouped by product, then ORDER BY the total."]},{"id":"10.3","from":"Email Exec","ask":"How many opens did each campaign get? campaign_id and the number of open events.","sol":"SELECT campaign_id, COUNT(*) FROM email_events WHERE event_type = 'open' GROUP BY campaign_id;","hints":["Filter to opens with WHERE first, then group."]},{"id":"10.4","from":"Head of CRM","ask":"We're launching a VIP tier. Which customers have placed 4 or more orders? customer_id and their number of orders.","sol":"SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id HAVING COUNT(*) >= 4;","hints":["Group by customer, then filter groups with HAVING."]},{"id":"10.5","from":"Retention Lead","ask":"Which cancel reasons came up more than twice? cancel_reason and the count. Ignore customers with no reason.","sol":"SELECT cancel_reason, COUNT(*) FROM customers WHERE cancel_reason IS NOT NULL GROUP BY cancel_reason HAVING COUNT(*) > 2;","hints":["WHERE removes the NULLs, HAVING removes the small groups."]}]},{"id":"l11","n":11,"bolt":"Lesson 12","title":"Real reports","short":"CASE, everything together","learn":"\n<h4>The order SQL actually runs in</h4>\n<p>You write <code>SELECT</code> first, but the database works in this order:</p>\n<ol class=\"flow\"><li><code>FROM</code> and <code>JOIN</code>: build the rows</li><li><code>WHERE</code>: drop rows</li><li><code>GROUP BY</code>: make groups</li><li><code>HAVING</code>: drop groups</li><li><code>SELECT</code>: calculate the columns</li><li><code>DISTINCT</code></li><li><code>ORDER BY</code></li><li><code>LIMIT</code> / <code>OFFSET</code></li></ol>\n<p>That's why an alias made in <code>SELECT</code> can be used in <code>ORDER BY</code> but not in <code>WHERE</code>.</p>\n<h4>CASE: counting several things at once</h4>\n<p><code>CASE</code> is an IF statement inside a query. Wrapped in <code>SUM</code> it counts only the rows that match, so one query can count sends, opens and clicks side by side:</p>\n<pre>SELECT campaign_id,\n  SUM(CASE WHEN event_type = 'sent' THEN 1 ELSE 0 END) AS sends,\n  SUM(CASE WHEN event_type = 'open' THEN 1 ELSE 0 END) AS opens\nFROM email_events\nGROUP BY campaign_id;</pre>\n<p>Rates come from dividing those, remembering the whole-number trap: <code>ROUND(100.0 * opens / sends, 1)</code>.</p>\n<h4>Build big queries in steps</h4>\n<p>Get the join right and look at the rows. Add the <code>WHERE</code>. Then group. Then the rates. Check the numbers look sane at each step: an open rate of 340% means you've double counted.</p>","tasks":[{"id":"11.1","from":"Head of CRM","ask":"Campaign report for my weekly update: campaign name, sends, opens, clicks and open rate as a percentage to 1 decimal place. Order by send_date, oldest first.","sol":"SELECT ca.name, SUM(CASE WHEN e.event_type='sent' THEN 1 ELSE 0 END) AS sends, SUM(CASE WHEN e.event_type='open' THEN 1 ELSE 0 END) AS opens, SUM(CASE WHEN e.event_type='click' THEN 1 ELSE 0 END) AS clicks, ROUND(100.0 * SUM(CASE WHEN e.event_type='open' THEN 1 ELSE 0 END) / SUM(CASE WHEN e.event_type='sent' THEN 1 ELSE 0 END), 1) AS open_rate FROM campaigns ca JOIN email_events e ON e.campaign_id = ca.campaign_id GROUP BY ca.campaign_id, ca.name ORDER BY ca.send_date;","ordered":true,"hints":["Join campaigns to email_events, group by campaign, count each event type with SUM(CASE ...).","Open rate = ROUND(100.0 * opens / sends, 1). Repeat the SUM(CASE ...) expressions inside the division.","ORDER BY ca.send_date"]},{"id":"11.2","from":"Growth Manager","ask":"Which source brings the most valuable customers? For each source: number of customers who have ordered, total revenue, and revenue per buying customer to 2 decimal places. Highest revenue per customer first.","sol":"SELECT c.source, COUNT(DISTINCT c.customer_id) AS buyers, SUM(o.amount) AS revenue, ROUND(SUM(o.amount) / COUNT(DISTINCT c.customer_id), 2) AS rev_per_buyer FROM customers c JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.source ORDER BY rev_per_buyer DESC;","ordered":true,"hints":["Join customers to orders (inner join, so only buyers), group by source.","Buyers = COUNT(DISTINCT c.customer_id), because one customer has many orders."]},{"id":"11.3","from":"Finance","ask":"Monthly revenue for 2026: month as YYYY-MM and total revenue, in month order.","sol":"SELECT SUBSTR(order_date, 1, 7) AS month, SUM(amount) FROM orders WHERE order_date >= '2026-01-01' GROUP BY month ORDER BY month;","ordered":true,"hints":["SUBSTR(order_date, 1, 7) gives the month. Filter to 2026 with WHERE, group by the month."]},{"id":"11.4","from":"Founder","ask":"Who are our top 5 customers by lifetime spend? first_name, email and total spend, biggest first.","sol":"SELECT c.first_name, c.email, SUM(o.amount) AS ltv FROM customers c JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.customer_id ORDER BY ltv DESC LIMIT 5;","ordered":true,"hints":["Join, group by customer, sum, sort, limit."]},{"id":"11.5","from":"Retention Lead","ask":"Churn by plan: for customers with a plan, show plan, number of customers, number cancelled, and the cancelled percentage to 1 decimal place.","sol":"SELECT plan, COUNT(*) AS customers, SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END) AS cancelled, ROUND(100.0 * SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END) / COUNT(*), 1) AS churn_pct FROM customers WHERE plan IS NOT NULL GROUP BY plan;","hints":["Leads have no plan, so filter them out first.","SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END) counts the cancelled ones."]}]},{"id":"l12","n":12,"bolt":"Lessons 13 to 15","title":"Changing data","short":"INSERT, UPDATE, DELETE","learn":"\n<p>These change what's stored. Each task here runs on a fresh copy of the database, so you can't break anything, but at work you'd be very careful.</p>\n<pre>INSERT INTO customers (customer_id, first_name, email, status)\nVALUES (121, 'Nina', 'nina.ross@gmail.com', 'lead');</pre>\n<p>Columns you leave out become NULL.</p>\n<pre>UPDATE customers\nSET email_opt_in = 0\nWHERE customer_id = 33;</pre>\n<pre>DELETE FROM customers\nWHERE email LIKE '%@test.com';</pre>\n<h4>The golden rule</h4>\n<p>An <code>UPDATE</code> or <code>DELETE</code> without a <code>WHERE</code> changes every row in the table. Before you run one, run the same <code>WHERE</code> as a <code>SELECT</code> first and check you're hitting the rows you expect. Run the SELECT here too: the Run button shows what your statement did.</p>\n<h4>In a CRM job</h4>\n<p>Honest answer: in most CRM roles you'll read data far more than you change it, and changes often go through the ESP or an engineer. Knowing these lets you fix test records, clean imports and talk to developers in their language.</p>","tasks":[{"id":"12.1","from":"Events Team","ask":"Add a new lead from the London event: customer_id 121, first_name 'Nina', last_name 'Ross', email 'nina.ross@gmail.com', city 'London', signup_date '2026-11-01', source 'Event', status 'lead', email_opt_in 1.","kind":"write","check":["SELECT * FROM customers ORDER BY customer_id"],"sol":"INSERT INTO customers (customer_id, first_name, last_name, email, city, signup_date, source, status, email_opt_in) VALUES (121, 'Nina', 'Ross', 'nina.ross@gmail.com', 'London', '2026-11-01', 'Event', 'lead', 1);","hints":["List the columns, then VALUES in the same order.","Text in quotes, numbers without."]},{"id":"12.2","from":"Customer Service","ask":"Customer 33 replied asking to stop all marketing email. Set their email_opt_in to 0.","kind":"write","check":["SELECT * FROM customers ORDER BY customer_id"],"sol":"UPDATE customers SET email_opt_in = 0 WHERE customer_id = 33;","hints":["UPDATE ... SET ... WHERE. Don't forget the WHERE."]},{"id":"12.3","from":"Deliverability","ask":"Some emails were imported with capital letters, which breaks matching. Make every email in customers lower case.","kind":"write","check":["SELECT * FROM customers ORDER BY customer_id"],"sol":"UPDATE customers SET email = LOWER(email) WHERE email != LOWER(email);","hints":["SET email = LOWER(email)","Adding WHERE email != LOWER(email) touches only the rows that need it, which is good practice."]},{"id":"12.4","from":"Head of CRM","ask":"An old integration left test records in customers. Delete every customer whose email ends in @test.com.","kind":"write","check":["SELECT * FROM customers ORDER BY customer_id"],"sol":"DELETE FROM customers WHERE email LIKE '%@test.com';","hints":["SELECT them first to check, then DELETE with the same WHERE."]},{"id":"12.5","from":"Retention Lead","ask":"Paused customers whose last order was before 2026-06-01 should become 'cancelled' with cancel_reason 'Paused too long'.","kind":"write","check":["SELECT * FROM customers ORDER BY customer_id"],"sol":"UPDATE customers SET status = 'cancelled', cancel_reason = 'Paused too long' WHERE status = 'paused' AND last_order_date < '2026-06-01';","hints":["You can SET two columns at once, separated by a comma.","SET status = 'cancelled', cancel_reason = 'Paused too long' WHERE ..."]}]},{"id":"l13","n":13,"bolt":"Lessons 16 to 18","title":"Building tables","short":"CREATE, ALTER, DROP","learn":"\n<pre>CREATE TABLE sms_consent (\n  customer_id INTEGER,\n  consent_date TEXT,\n  consent_source TEXT\n);</pre>\n<p>Each column gets a name and a type. Common types: <code>INTEGER</code>, <code>REAL</code> (decimals), <code>TEXT</code>. Other databases add <code>DATE</code>, <code>VARCHAR(255)</code>, <code>BOOLEAN</code> and more.</p>\n<p>You can also make a table straight from a query, which is how analysts save a segment:</p>\n<pre>CREATE TABLE vip AS\nSELECT customer_id, email FROM customers WHERE ...;</pre>\n<pre>ALTER TABLE customers ADD COLUMN loyalty_tier TEXT;</pre>\n<pre>DROP TABLE old_import;</pre>\n<p><code>DROP</code> deletes the whole table and its data. There's no undo.</p>\n<h4>In a CRM job</h4>\n<p>You'll rarely design tables, but you might save segments, build a staging table for an import, or ask an engineer for a new column. Knowing the words helps.</p>","tasks":[{"id":"13.1","from":"SMS Lead","ask":"Create a table called sms_consent with three columns: customer_id (INTEGER), consent_date (TEXT) and consent_source (TEXT).","kind":"write","check":["SELECT name FROM pragma_table_info('sms_consent') ORDER BY cid"],"sol":"CREATE TABLE sms_consent (customer_id INTEGER, consent_date TEXT, consent_source TEXT);","hints":["CREATE TABLE name (column TYPE, column TYPE, ...);"]},{"id":"13.2","from":"Head of CRM","ask":"Add a loyalty_tier column (TEXT) to the customers table.","kind":"write","check":["SELECT name FROM pragma_table_info('customers') ORDER BY cid"],"sol":"ALTER TABLE customers ADD COLUMN loyalty_tier TEXT;","hints":["ALTER TABLE ... ADD COLUMN ..."]},{"id":"13.3","from":"Head of CRM","ask":"Save a segment: create a table called vip_customers holding customer_id and email of customers with 4 or more orders.","kind":"write","check":["SELECT * FROM vip_customers ORDER BY customer_id"],"sol":"CREATE TABLE vip_customers AS SELECT c.customer_id, c.email FROM customers c JOIN orders o ON o.customer_id = c.customer_id GROUP BY c.customer_id HAVING COUNT(*) >= 4;","hints":["CREATE TABLE vip_customers AS followed by a SELECT.","The SELECT is the VIP query from task 10.4, joined to customers for the email."]},{"id":"13.4","from":"Ops","ask":"The old_import table is from a shop we closed in 2024. Remove it completely.","kind":"write","check":["SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"],"sol":"DROP TABLE old_import;","hints":["DROP TABLE name;"]}]},{"id":"l14","n":14,"bolt":"After SQLBolt","title":"The real job","short":"Mixed requests, no lesson to lean on","learn":"\n<p>These are the kind of requests that turn up in a CRM or lifecycle role, and in take-home tasks at interview. None of them say which technique to use. Work it out the way you would at work:</p>\n<ol class=\"flow\"><li>Say the question back in plain English. Who exactly counts?</li><li>Which tables hold the facts you need?</li><li>Build it in steps and look at the rows each time.</li><li>Sense-check the answer. Does the number make sense for a list this size?</li></ol>\n<p>Hints are still here if you're stuck, but try to get there without them. When you're done, ask Sam to review your query the way a senior analyst would.</p>","tasks":[{"id":"14.1","from":"Head of CRM","ask":"Build the win-back list: ACTIVE customers who are opted in to email and whose last order was between 60 and 120 days before 2026-11-01 (inclusive). Show customer_id, first_name, email and days since last order as a whole number. Longest gap first; ties by customer_id.","sol":"SELECT customer_id, first_name, email, CAST(JULIANDAY('2026-11-01') - JULIANDAY(last_order_date) AS INTEGER) AS days_since FROM customers WHERE status = 'active' AND email_opt_in = 1 AND JULIANDAY('2026-11-01') - JULIANDAY(last_order_date) BETWEEN 60 AND 120 ORDER BY days_since DESC, customer_id;","ordered":true,"hints":["Calculate days since last order, then filter it with BETWEEN 60 AND 120.","You can't use the alias in WHERE, so repeat the calculation there."]},{"id":"14.2","from":"Growth Manager","ask":"Lead-to-buyer conversion by source. For each source: everyone who signed up, how many have placed at least one order, and the conversion rate as a percentage to 1 decimal place. Leave out the @test.com records. Best conversion first; ties by source A to Z.","sol":"SELECT c.source, COUNT(*) AS signups, SUM(CASE WHEN EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id) THEN 1 ELSE 0 END) AS buyers, ROUND(100.0 * SUM(CASE WHEN EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id) THEN 1 ELSE 0 END) / COUNT(*), 1) AS conv FROM customers c WHERE c.email NOT LIKE '%@test.com' GROUP BY c.source ORDER BY conv DESC, c.source;","ordered":true,"hints":["A buyer is anyone with a row in orders. Joining straight to orders would count each customer once per order, so be careful.","One way: LEFT JOIN orders, then signups = COUNT(DISTINCT c.customer_id) and buyers = COUNT(DISTINCT o.customer_id).","COUNT(DISTINCT o.customer_id) ignores the NULLs from people with no orders, which is exactly what you want."]},{"id":"14.3","from":"Finance","ask":"Are we training people to wait for discounts? List customers with 3 or more orders where more than half of their orders used a discount code. Show customer_id, total orders, discounted orders.","sol":"SELECT customer_id, COUNT(*) AS orders, COUNT(discount_code) AS discounted FROM orders GROUP BY customer_id HAVING COUNT(*) >= 3 AND COUNT(discount_code) * 2 > COUNT(*);","hints":["COUNT(discount_code) counts only orders with a code.","Both conditions go in HAVING. 'More than half' is discounted * 2 > orders, or 1.0 * discounted / orders > 0.5."]},{"id":"14.4","from":"Head of CRM","ask":"Which 3 campaigns had the best click-through rate (unique clickers as a percentage of people sent), to 1 decimal place? Show name and the rate, best first, ties by name A to Z.","sol":"SELECT ca.name, ROUND(100.0 * COUNT(DISTINCT CASE WHEN e.event_type='click' THEN e.customer_id END) / COUNT(DISTINCT CASE WHEN e.event_type='sent' THEN e.customer_id END), 1) AS ctr FROM campaigns ca JOIN email_events e ON e.campaign_id = ca.campaign_id GROUP BY ca.campaign_id ORDER BY ctr DESC, ca.name LIMIT 3;","ordered":true,"hints":["COUNT(DISTINCT CASE WHEN e.event_type = 'click' THEN e.customer_id END) counts unique clickers. CASE without ELSE gives NULL, which COUNT skips.","Do the same for 'sent', divide, multiply by 100.0, round, sort, limit 3."]},{"id":"14.5","from":"Founder","ask":"What's our repeat purchase rate? Of customers who have ordered at all, what percentage have ordered 2 or more times? One number, 1 decimal place.","sol":"SELECT ROUND(100.0 * SUM(CASE WHEN n >= 2 THEN 1 ELSE 0 END) / COUNT(*), 1) FROM (SELECT customer_id, COUNT(*) AS n FROM orders GROUP BY customer_id);","hints":["Two steps: first count orders per customer, then work out the share with 2 or more.","You can put a query inside FROM: SELECT ... FROM (SELECT customer_id, COUNT(*) AS n FROM orders GROUP BY customer_id)."]},{"id":"14.6","from":"Deliverability","ask":"Unsubscribe rate by campaign type: type, sends, unsubscribes, and unsubscribes per 100 sends to 2 decimal places. Worst first.","sol":"SELECT ca.type, SUM(CASE WHEN e.event_type='sent' THEN 1 ELSE 0 END) AS sends, SUM(CASE WHEN e.event_type='unsubscribe' THEN 1 ELSE 0 END) AS unsubs, ROUND(100.0 * SUM(CASE WHEN e.event_type='unsubscribe' THEN 1 ELSE 0 END) / SUM(CASE WHEN e.event_type='sent' THEN 1 ELSE 0 END), 2) AS unsub_rate FROM campaigns ca JOIN email_events e ON e.campaign_id = ca.campaign_id GROUP BY ca.type ORDER BY unsub_rate DESC;","ordered":true,"hints":["Same shape as the campaign report in 11.1, grouped by type instead of campaign."]}]}];
+const TASKS = LEVELS.flatMap(l => l.tasks.map(t => Object.assign(t, { level: l.id })));
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ls = { get(k, d) { try { const v = localStorage.getItem("sqllab:" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("sqllab:" + k, JSON.stringify(v)); } catch (e) {} } };
+
+/* ---------- state ---------- */
+let P = ls.get("progress", { solved: {} });          // {solved:{taskId:{at, sql}}}
+let cur = ls.get("cur", { level: "l1", task: "1.1" });
+let drafts = ls.get("drafts", {});
+let hintsShown = {};       // taskId -> number shown
+let lastRun = {};          // taskId -> summary for Sam
+const chats = {};          // taskId -> [{role, content}]
+let DB = null, SAMPLE = null, ENGINE = null;
+
+/* ---------- engine ---------- */
+async function initEngine() {
+  const seed = $("seed").textContent;
+  try {
+    const SQL = await initSqlJs({ locateFile: f => f });
+    const base = new SQL.Database(); base.run(seed);
+    const bytes = base.export(); base.close();
+    ENGINE = {
+      kind: "sqlite",
+      run(sql) {
+        const db = new SQL.Database(bytes);
+        try { const sets = db.exec(sql); return { sets, changes: db.getRowsModified(), db }; }
+        catch (e) { db.close(); throw e; }
+      },
+      fresh() { return new SQL.Database(bytes); }
+    };
+    return;
+  } catch (e) { console.warn("sql.js failed", e); }
+  const n = $("engineNote"); n.hidden = false; n.dataset.fatal = 1;
+  n.textContent = "The SQL engine couldn't start in this browser view. Try opening the lab in a full browser tab, or reload the page.";
+  throw new Error("no engine");
+}
+function lastSet(sets) { return sets && sets.length ? sets[sets.length - 1] : null; }
+function runTask(t, sql) {
+  // returns array of result sets to compare (select: the last result; write: each check query)
+  const r = ENGINE.run(sql);
+  try {
+    if (t.kind === "write") return t.check.map(c => { try { return lastSet(r.db.exec(c)); } catch (e) { return { error: e.message }; } });
+    return [lastSet(r.sets)];
+  } finally { r.db.close(); }
+}
+
+/* ---------- progress sync ---------- */
+async function initCaps() {
+  if (!window.claude || !window.claude.use) return;
+  try {
+    const db = await window.claude.use("db");
+    if (db) {
+      DB = db;
+      const snap = await Promise.race([db.doc("progress/main").get(), new Promise((_, r) => setTimeout(() => r(0), 10000))]);
+      const remote = snap && snap.exists ? JSON.parse(JSON.stringify(snap.data())) : null;
+      if (remote && remote.solved) {
+        let changed = false;
+        for (const [k, v] of Object.entries(P.solved)) if (!remote.solved[k]) { remote.solved[k] = v; changed = true; }
+        P = remote; ls.set("progress", P);
+        if (changed) saveRemote();
+        renderNav(); renderMain();
+      } else if (Object.keys(P.solved).length) saveRemote();
+    }
+  } catch (e) { console.warn("db", e); }
+  try { SAMPLE = await window.claude.use("sample"); } catch (e) { SAMPLE = null; }
+  renderSam();
+}
+let saveTimer = null;
+function saveRemote() { if (!DB) return; clearTimeout(saveTimer); saveTimer = setTimeout(() => { DB.doc("progress/main").set(JSON.parse(JSON.stringify(P))).catch(e => console.warn(e)); }, 400); }
+function markSolved(t, sql) { if (!P.solved[t.id]) { P.solved[t.id] = { at: new Date().toISOString(), sql }; ls.set("progress", P); saveRemote(); } }
+
+/* ---------- rendering ---------- */
+const lvOf = id => LEVELS.find(l => l.id === id);
+const taskOf = id => TASKS.find(t => t.id === id);
+function lvCount(l) { return l.tasks.filter(t => P.solved[t.id]).length; }
+function renderProgress() {
+  const n = TASKS.filter(t => P.solved[t.id]).length;
+  $("progText").textContent = `${n} of ${TASKS.length} solved`;
+  $("progBar").style.width = (100 * n / TASKS.length) + "%";
+}
+function renderNav() {
+  renderProgress();
+  const item = l => { const c = lvCount(l), all = l.tasks.length; const cls = c === all ? "done" : c ? "part" : "";
+    return `<button class="lv ${cur.level === l.id ? "on" : ""}" data-lv="${l.id}"><span class="num">${l.n}</span><span class="t">${esc(l.title)}<span class="s">${esc(l.bolt)} · ${esc(l.short)}</span></span><span class="chip ${cls}">${c}/${all}</span></button>`; };
+  const extra = [["scratch", "Scratchpad", "Free queries, no task"], ["cheat", "Cheat sheet", "All the syntax on one page"]];
+  $("nav").innerHTML = `<select class="navsel" id="navsel" aria-label="Choose a level">${LEVELS.map(l => `<option value="${l.id}" ${cur.level === l.id ? "selected" : ""}>${l.n}. ${esc(l.title)} (${esc(l.bolt)}) ${lvCount(l)}/${l.tasks.length}</option>`).join("")}${extra.map(x => `<option value="${x[0]}" ${cur.level === x[0] ? "selected" : ""}>${x[1]}</option>`).join("")}</select>
+  <div class="navlabel">Levels, matched to SQLBolt</div>${LEVELS.filter(l => l.n <= 13).map(item).join("")}
+  <div class="navlabel">After SQLBolt</div>${LEVELS.filter(l => l.n > 13).map(item).join("")}
+  <div class="navlabel">Tools</div>${extra.map(x => `<button class="lv ${cur.level === x[0] ? "on" : ""}" data-lv="${x[0]}"><span class="num">·</span><span class="t">${x[1]}<span class="s">${x[2]}</span></span><span></span></button>`).join("")}`;
+}
+$("nav").addEventListener("click", e => { const b = e.target.closest("[data-lv]"); if (b) goLevel(b.dataset.lv); });
+$("nav").addEventListener("change", e => { if (e.target.id === "navsel") goLevel(e.target.value); });
+function goLevel(id) {
+  saveDraft();
+  if (id === "scratch" || id === "cheat") { cur = { level: id, task: null }; }
+  else { const l = lvOf(id); const firstOpen = l.tasks.find(t => !P.solved[t.id]) || l.tasks[0]; cur = { level: id, task: firstOpen.id }; }
+  ls.set("cur", cur); renderNav(); renderMain(); window.scrollTo({ top: 0 });
+}
+function goTask(id) { saveDraft(); cur.task = id; ls.set("cur", cur); renderNav(); renderMain(); }
+
+function renderMain() {
+  if (cur.level === "scratch") return renderScratch();
+  if (cur.level === "cheat") return renderCheat();
+  const l = lvOf(cur.level) || LEVELS[0]; const t = taskOf(cur.task) || l.tasks[0]; cur.task = t.id;
+  const openLearn = lvCount(l) === 0;
+  const initials = t.from.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+  $("main").innerHTML = `
+  <section class="card">
+    <div class="lvhead"><div><div class="eyebrow">Level ${l.n} · ${esc(l.bolt)} on SQLBolt</div><h2>${esc(l.title)}</h2></div><span class="chip ${lvCount(l) === l.tasks.length ? "done" : "part"}">${lvCount(l)} of ${l.tasks.length} done</span></div>
+    <details class="learn" ${openLearn ? "open" : ""}><summary>The lesson in plain English</summary><div class="lesson">${l.learn}</div></details>
+  </section>
+  <div class="tasks" role="tablist">${l.tasks.map(x => `<button class="tk ${x.id === t.id ? "on" : ""} ${P.solved[x.id] ? "solved" : ""}" data-tk="${x.id}" role="tab" aria-selected="${x.id === t.id}"><span class="dot"></span>${x.id}</button>`).join("")}</div>
+  <section class="card editor">
+    <div class="ask"><div class="avatar" aria-hidden="true">${initials}</div><div class="who">Message from <b>${esc(t.from)}</b>${P.solved[t.id] ? `<span class="solvedtag">Solved</span>` : ""}</div><div class="msg">${esc(t.ask)}</div></div>
+    <textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Your SQL" placeholder="Write your query here. Ctrl+Enter runs it.">${esc(drafts[t.id] ?? "")}</textarea>
+    <div class="btns">
+      <button class="btn" id="runBtn">Run</button>
+      <button class="btn primary" id="checkBtn">Check answer</button>
+      <button class="btn hint" id="hintBtn">Hint</button>
+      <button class="btn ghost" id="ansBtn">Show answer</button>
+      <span class="kbd">Ctrl+Enter run · Ctrl+Shift+Enter check</span>
+    </div>
+    <div id="hints"></div>
+    <div id="fb"></div>
+    <div class="result" id="out"></div>
+  </section>
+  <section class="card sam" id="sam"></section>`;
+  $("main").querySelector(".tasks").addEventListener("click", e => { const b = e.target.closest("[data-tk]"); if (b) goTask(b.dataset.tk); });
+  wireEditor(t);
+  renderHints(t);
+  renderSam();
+}
+
+function wireEditor(t) {
+  const ta = $("sql");
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.shiftKey ? doCheck(t) : doRun(t); }
+    else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); const s = ta.selectionStart; ta.setRangeText("  ", s, ta.selectionEnd, "end"); }
+  });
+  ta.addEventListener("input", () => { drafts[t.id] = ta.value; clearTimeout(ta._t); ta._t = setTimeout(() => ls.set("drafts", drafts), 400); });
+  $("runBtn").onclick = () => doRun(t);
+  $("checkBtn").onclick = () => doCheck(t);
+  $("hintBtn").onclick = () => { hintsShown[t.id] = Math.min((hintsShown[t.id] || 0) + 1, t.hints.length); renderHints(t); };
+  $("ansBtn").onclick = () => showAnswer(t);
+}
+function saveDraft() { const ta = $("sql"); if (ta && cur.task) { drafts[cur.task] = ta.value; ls.set("drafts", drafts); } }
+function renderHints(t) {
+  const n = hintsShown[t.id] || 0, box = $("hints"), btn = $("hintBtn");
+  if (btn) { btn.disabled = n >= t.hints.length; btn.textContent = n ? `Hint (${t.hints.length - n} left)` : `Hint`; }
+  if (!box) return;
+  box.innerHTML = n ? `<div class="feedback hintbox">${t.hints.slice(0, n).map((h, i) => `<div><b>Hint ${i + 1}.</b> ${fmtInline(h)}</div>`).join("")}</div>` : "";
+}
+function showAnswer(t) {
+  $("hints").innerHTML = `<div class="feedback hintbox"><div><b>One way to write it</b> (there are often others):</div><pre>${hl(pretty(t.sol))}</pre><div class="why">Type it out yourself rather than pasting. Typing it is how it sticks.</div></div>`;
+}
+const fmtInline = s => esc(s).replace(/(SELECT|FROM|WHERE|JOIN|LEFT JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|OFFSET|IS NULL|IS NOT NULL|COUNT\([^)]*\)|SUM\(CASE[^"]*?END\)|SUM\([^)]*\)|COALESCE\([^)]*\)|ROUND\([^)]*\)|SUBSTR\([^)]*\)|DATE\([^)]*\)|JULIANDAY\([^)]*\)|CAST\([^)]*\)|LOWER\([^)]*\)|IN \([^)]*\)|BETWEEN [^ ]+ AND [^ ,.]+|LIKE &#39;[^&]*&#39;|\|\||!=|&lt;&gt;)/g, "<code>$1</code>");
+
+function pretty(sql) {
+  return sql.replace(/\s+(FROM|WHERE|LEFT JOIN|JOIN|GROUP BY|HAVING|ORDER BY|LIMIT|SET|VALUES)\s/g, "\n$1 ").replace(/\s+(AND)\s/g, "\n  $1 ").replace(/^(SELECT .{60,}?), /m, "$1,\n  ");
+}
+function hl(sql) {
+  return esc(sql).replace(/('[^']*')/g, '<span style="color:var(--str)">$1</span>')
+    .replace(/\b(SELECT|DISTINCT|FROM|WHERE|AND|OR|NOT|IN|LIKE|BETWEEN|IS|NULL|JOIN|LEFT|INNER|ON|AS|GROUP BY|HAVING|ORDER BY|ASC|DESC|LIMIT|OFFSET|CASE|WHEN|THEN|ELSE|END|INSERT INTO|VALUES|UPDATE|SET|DELETE|CREATE TABLE|ALTER TABLE|ADD COLUMN|DROP TABLE|EXISTS|COUNT|SUM|AVG|MIN|MAX|ROUND|COALESCE|SUBSTR|JULIANDAY|DATE|CAST|INTEGER|TEXT|LOWER)\b/g, '<span style="color:var(--kw);font-weight:600">$1</span>');
+}
+
+function fmtCell(v) {
+  if (v === null || v === undefined) return `<td class="null">NULL</td>`;
+  if (typeof v === "number") return `<td class="n">${Number.isInteger(v) ? v : Math.round(v * 100) / 100}</td>`;
+  return `<td>${esc(v)}</td>`;
+}
+function tableHTML(set, max = 200) {
+  if (!set) return "";
+  const rows = set.values.slice(0, max);
+  return `<div class="tablewrap"><table class="res"><thead><tr>${set.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(fmtCell).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function showResult(set, extra = "") {
+  const out = $("out");
+  if (!set) { out.innerHTML = extra ? `<div class="resmeta">${extra}</div>` : ""; return; }
+  const n = set.values.length;
+  out.innerHTML = `<div class="resmeta"><span>${n} row${n === 1 ? "" : "s"} · ${set.columns.length} column${set.columns.length === 1 ? "" : "s"}</span>${n > 200 ? "<span>showing the first 200</span>" : ""}${extra ? `<span>${extra}</span>` : ""}</div>${tableHTML(set)}`;
+}
+function friendlyError(msg) {
+  const m = String(msg).replace(/^Error:\s*/, "");
+  const tips = [
+    [/no such column: (\S+)/, (x) => `There's no column called <code>${esc(x[1])}</code> in the tables you've used. Check the spelling in the Schema panel, and whether it lives on a different table you haven't joined.`],
+    [/no such table: (\S+)/, (x) => `There's no table called <code>${esc(x[1])}</code>. The tables are customers, orders, campaigns and email_events.`],
+    [/ambiguous column name: (\S+)/, (x) => `<code>${esc(x[1])}</code> exists in more than one of your tables. Say which one, like <code>c.${esc(x[1].split(".").pop())}</code>.`],
+    [/near "(.*?)": syntax error/, (x) => `SQL got confused near <code>${esc(x[1])}</code>. Look just before that word: a missing comma, an extra comma, a missing quote, or clauses in the wrong order (SELECT, FROM, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT).`],
+    [/incomplete input/, () => `The query ends too early. Usually an unclosed bracket or quote.`],
+    [/misuse of aggregate/, () => `You've used COUNT/SUM/AVG somewhere it can't go, often in WHERE. Filter on aggregates with HAVING instead.`],
+    [/a GROUP BY clause is required before HAVING/, () => `HAVING filters groups, so it needs a GROUP BY first.`],
+  ];
+  for (const [re, f] of tips) { const x = m.match(re); if (x) return { raw: m, nice: f(x) }; }
+  return { raw: m, nice: "" };
+}
+function doRun(t) {
+  const sql = $("sql").value.trim(); if (!sql) return;
+  let r;
+  try { r = ENGINE.run(sql); }
+  catch (e) { const f = friendlyError(e.message); $("fb").innerHTML = `<div class="feedback err"><div><b>Error:</b> <span class="mono">${esc(f.raw)}</span></div>${f.nice ? `<div>${f.nice}</div>` : ""}</div>`; showResult(null); lastRun[t.id] = { sql, error: f.raw }; return; }
+  const set = lastSet(r.sets); r.db.close();
+  const changed = !set || /^\s*(insert|update|delete|create|alter|drop)/i.test(sql.split(";").filter(s => s.trim()).pop() || "") ? `${r.changes} row${r.changes === 1 ? "" : "s"} changed` : "";
+  $("fb").innerHTML = t.kind === "write" ? `<div class="feedback info">Each run starts from a fresh copy of the data, so nothing you do here sticks. Add a SELECT after your statement to see its effect.</div>` : "";
+  showResult(set, changed);
+  lastRun[t.id] = { sql, cols: set ? set.columns : [], rows: set ? set.values.length : 0, sample: set ? set.values.slice(0, 5) : [], changes: r.changes };
+}
+function doCheck(t) {
+  const sql = $("sql").value.trim(); if (!sql) return;
+  let got;
+  try { got = runTask(t, sql); }
+  catch (e) { const f = friendlyError(e.message); $("fb").innerHTML = `<div class="feedback err"><div><b>Error:</b> <span class="mono">${esc(f.raw)}</span></div>${f.nice ? `<div>${f.nice}</div>` : ""}</div>`; lastRun[t.id] = { sql, error: f.raw }; return; }
+  const exp = runTask(t, t.sol);
+  let res = { ok: true };
+  for (let i = 0; i < exp.length; i++) {
+    if (got[i] && got[i].error) { res = { ok: false, msg: "Something the request needs isn't there yet: " + esc(got[i].error) }; break; }
+    const c = compareResults(got[i], exp[i], t.ordered); if (!c.ok) { res = c; break; }
+  }
+  if (t.kind !== "write") { const s = got[0]; showResult(s); lastRun[t.id] = { sql, cols: s ? s.columns : [], rows: s ? s.values.length : 0, sample: s ? s.values.slice(0, 5) : [] }; }
+  else { lastRun[t.id] = { sql }; showResult(null); }
+  lastRun[t.id].check = res.ok ? "correct" : res.msg;
+  if (res.ok) {
+    const first = !P.solved[t.id]; markSolved(t, sql); renderNav();
+    const l = lvOf(t.level); const next = l.tasks.find(x => !P.solved[x.id]);
+    const lvDone = !next;
+    const nextLv = LEVELS[LEVELS.indexOf(l) + 1];
+    $("fb").innerHTML = `<div class="feedback ok"><div><b>Correct.</b> ${t.kind === "write" ? "The table ends up exactly as it should." : "That's the data they asked for."}${first ? "" : " (Already solved before.)"}</div>
+      ${lvDone ? `<div>That's level ${l.n} done. ${nextLv ? `Next up: <b>${esc(nextLv.title)}</b>, which matches ${esc(nextLv.bolt)} on SQLBolt.` : "That's the whole lab."}</div>` : ""}
+      <div class="btns">${next ? `<button class="btn primary" data-go="${next.id}">Next task (${next.id})</button>` : nextLv ? `<button class="btn primary" data-golv="${nextLv.id}">Start level ${nextLv.n}</button>` : ""}${SAMPLE ? `<button class="btn" data-sam="review">Ask Sam to review it</button>` : ""}</div></div>`;
+    $("fb").onclick = e => { const g = e.target.closest("[data-go]"), gl = e.target.closest("[data-golv]"), s = e.target.closest("[data-sam]"); if (g) goTask(g.dataset.go); if (gl) goLevel(gl.dataset.golv); if (s) samAsk(t, s.dataset.sam); };
+    const tk = document.querySelector(`[data-tk="${t.id}"]`); if (tk) tk.classList.add("solved");
+  } else {
+    const d = res.detail;
+    $("fb").innerHTML = `<div class="feedback err"><div><b>Not quite.</b> ${res.msg}</div>${d ? `<div class="why">${d.extra ? `${d.extra} of your rows shouldn't be there` : ""}${d.extra && d.missing ? " and " : ""}${d.missing ? `${d.missing} row${d.missing === 1 ? " is" : "s are"} missing` : ""}.</div>` : ""}<div class="btns"><button class="btn" data-exp="1">Compare with the expected result</button>${SAMPLE ? `<button class="btn" data-sam="wrong">Ask Sam why</button>` : ""}</div><div id="expBox"></div></div>`;
+    $("fb").onclick = e => {
+      if (e.target.closest("[data-exp]")) { $("expBox").innerHTML = `<div class="why">Expected ${t.kind === "write" ? "end state" : "result"} (${exp[0] ? exp[0].values.length : 0} rows):</div>${tableHTML(exp[0], 50)}`; e.target.closest("[data-exp]").remove(); }
+      const s = e.target.closest("[data-sam]"); if (s) samAsk(t, s.dataset.sam);
+    };
+  }
+}
+
+/* ---------- Sam ---------- */
+const SCHEMA_TEXT = `customers(customer_id, first_name, last_name, email, city, signup_date, source, status ['lead','active','paused','cancelled'], plan ['Monthly','Quarterly' or NULL for leads], email_opt_in [1/0], phone [NULL if missing], cancel_reason, last_order_date)
+orders(order_id, customer_id, order_date, product, quantity, amount, discount_code [NULL if none], channel)
+campaigns(campaign_id, name, send_date, type, audience, subject_line)
+email_events(event_id, campaign_id, customer_id, event_type ['sent','open','click','unsubscribe'], event_date)
+Dates are TEXT 'YYYY-MM-DD'. Engine is SQLite. "Today" is 2026-11-01. Rooted is a fictional UK supplement subscription brand.`;
+const SAM_RULES = `You are Sam, a friendly senior CRM data analyst coaching a marketer who is learning SQL for CRM and lifecycle marketing roles. Explain in plain UK English with CRM analogies (segments, lists, ESP exports). Never use em dashes. Keep replies short (under 140 words) unless reviewing. Put SQL in fenced code blocks. Address them as "you".`;
+const MODES = {
+  nudge: { label: "Nudge me", ask: "Give me one nudge toward the next step. Don't write the full query." },
+  wrong: { label: "Why is mine wrong?", ask: "Why doesn't my query give the right answer? Point at the specific part. Don't give me the whole answer; at most show one corrected line." },
+  review: { label: "Review my query", ask: "Review my query like a senior analyst in a CRM team would: is it correct, is it readable (aliases, layout), any edge cases (NULLs, duplicates, ties, whole-number division), and how would this request look in an ESP like Klaviyo? Finish with a cleanly formatted version." },
+  interview: { label: "Interview me on this", ask: "Ask me ONE interview question a hiring manager for a CRM Manager role might ask that tests this skill, framed around a real business situation. Just the question. When I answer, score it out of 5, say what was good, what was missing, and give a model answer in under 120 words." },
+};
+function samContext(t) {
+  const r = lastRun[t.id] || {}; const sql = ($("sql") && $("sql").value.trim()) || r.sql || "(nothing written yet)";
+  const l = lvOf(t.level);
+  return `${SAM_RULES}
+
+DATABASE
+${SCHEMA_TEXT}
+
+LEVEL ${l.n}: ${l.title} (SQLBolt ${l.bolt}). Concepts: ${l.short}. Only expect concepts from this level and earlier.
+TASK ${t.id} from the ${t.from}: "${t.ask}"
+${t.ordered ? "Row order matters for this task." : "Row order does not matter for this task."}
+REFERENCE SOLUTION (secret, do not reveal unless they explicitly ask for the answer): ${t.sol}
+
+THEIR CURRENT SQL:
+${sql}
+${r.error ? "LAST RUN ERROR: " + r.error : r.cols ? `LAST RESULT: ${r.rows} rows, columns [${r.cols.join(", ")}], first rows ${JSON.stringify(r.sample)}` : ""}
+${r.check ? "CHECKER SAID: " + String(r.check).replace(/<[^>]+>/g, "") : ""}
+${P.solved[t.id] ? "They have already solved this task." : "They have not solved this task yet."}`;
+}
+function renderSam() {
+  const box = $("sam"); if (!box) return;
+  const t = taskOf(cur.task); if (!t) return;
+  if (!SAMPLE) { box.innerHTML = `<h3>Sam, your SQL coach</h3><p class="intro">Sam is an AI coach that runs inside Claude. On this public copy Sam is switched off, but every level, task, hint and answer check works.</p>`; return; }
+  const c = chats[t.id] || [];
+  box.innerHTML = `<h3>Sam, your SQL coach</h3><p class="intro">A senior CRM analyst who knows this task and can see your query. Asks for nudges don't give the game away.</p>
+  <div class="btns">${Object.entries(MODES).map(([k, m]) => `<button class="btn" data-sam="${k}">${m.label}</button>`).join("")}</div>
+  <div class="chat" id="chat">${c.map((m, i) => i === 0 ? `<div class="bubble me"><p>${esc(m.shown || m.content)}</p></div>` : bubble(m)).join("")}</div>
+  <form class="compose" id="samForm"><input id="samInput" placeholder="Ask Sam anything about this task" aria-label="Message Sam"><button class="btn primary" type="submit">Send</button></form>`;
+  box.querySelector(".btns").onclick = e => { const b = e.target.closest("[data-sam]"); if (b) samAsk(t, b.dataset.sam); };
+  $("samForm").onsubmit = e => { e.preventDefault(); const v = $("samInput").value.trim(); if (v) { $("samInput").value = ""; samAsk(t, null, v); } };
+}
+function bubble(m) {
+  if (m.role === "user") return `<div class="bubble me"><p>${esc(m.shown || m.content)}</p></div>`;
+  return `<div class="bubble sam">${md(m.content)}</div>`;
+}
+function md(s) {
+  const parts = String(s).split(/```(?:sql|SQL)?\n?([\s\S]*?)```/);
+  return parts.map((p, i) => i % 2 ? `<pre>${hl(p.trim())}</pre>` : p.trim().split(/\n{2,}/).filter(Boolean).map(par => `<p>${esc(par).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>")}</p>`).join("")).join("");
+}
+let samBusy = false;
+async function samAsk(t, mode, text) {
+  if (!SAMPLE || samBusy) return;
+  const c = chats[t.id] = chats[t.id] || [];
+  const shown = mode ? MODES[mode].label : text;
+  const content = mode ? MODES[mode].ask : text;
+  if (!c.length) c.push({ role: "user", content: samContext(t) + "\n\nHIS MESSAGE: " + content, shown });
+  else c.push({ role: "user", content: (mode === "review" || mode === "wrong" || mode === "nudge" ? "(Their SQL is now:\n" + (($("sql") && $("sql").value.trim()) || "") + "\n" + (lastRun[t.id] && lastRun[t.id].check ? "Checker: " + String(lastRun[t.id].check).replace(/<[^>]+>/g, "") : "") + ")\n" : "") + content, shown });
+  renderSam();
+  const chat = $("chat"); const live = document.createElement("div"); live.className = "bubble sam"; live.innerHTML = "<p>Thinking…</p>"; chat.appendChild(live);
+  live.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  samBusy = true;
+  try {
+    const res = await SAMPLE(c.map(m => ({ role: m.role, content: m.content })), { cache: false, onText: ({ text }) => { live.innerHTML = md(text); } });
+    c.push({ role: "assistant", content: res.text });
+  } catch (e) {
+    c.pop();
+    live.innerHTML = `<p>${e && e.code === "not_granted" ? "Sam needs your permission to use Claude on this page. Check the page's permissions and try again." : e && e.code === "rate_limited" ? "Sam's had a lot of questions. Give it a minute." : "Sam couldn't answer just now" + (e && e.code ? ` (${esc(e.code)})` : "") + ". Try again."}</p>`;
+    samBusy = false; return;
+  }
+  samBusy = false; renderSam();
+  const ch = $("chat"); if (ch && ch.lastElementChild) ch.lastElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+/* ---------- schema panel ---------- */
+function renderSchema() {
+  const tables = ["customers", "orders", "campaigns", "email_events"];
+  const db = ENGINE.fresh();
+  const info = tables.map(n => ({ n, cols: db.exec(`SELECT name, type FROM pragma_table_info('${n}')`)[0].values, count: db.exec(`SELECT COUNT(*) FROM ${n}`)[0].values[0][0] }));
+  db.close();
+  $("schema").innerHTML = `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px"><h3 style="font-size:15px">Rooted database</h3>
+  <p class="small" style="margin:0">A supplement subscription brand. Click a column to add it to your query. "Today" is 1 Nov 2026.</p>
+  ${info.map(t => `<div class="tbl"><header><b>${t.n}</b><span class="small">${t.count} rows <button data-peek="${t.n}">Peek</button></span></header><div class="cols">${t.cols.map(c => `<button class="col" data-col="${c[0]}">${c[0]}<span>${c[1]}</span></button>`).join("")}</div></div>`).join("")}
+  <div class="links"><b style="color:var(--ink)">How they link</b><span class="mono">orders.customer_id → customers</span><span class="mono">email_events.customer_id → customers</span><span class="mono">email_events.campaign_id → campaigns</span></div></div>`;
+  $("schema").onclick = e => {
+    const c = e.target.closest("[data-col]"), p = e.target.closest("[data-peek]");
+    const ta = $("sql");
+    if (c && ta) { const s = ta.selectionStart, before = ta.value.slice(0, s); const sep = before && !/[\s(,.]$/.test(before) ? ", " : ""; ta.setRangeText(sep + c.dataset.col, s, ta.selectionEnd, "end"); ta.focus(); ta.dispatchEvent(new Event("input")); }
+    if (p) { const r = ENGINE.run(`SELECT * FROM ${p.dataset.peek} LIMIT 25`); const set = lastSet(r.sets); r.db.close(); if ($("out")) { showResult(set, `Peek at ${p.dataset.peek}, first 25 rows`); $("out").scrollIntoView({ block: "nearest", behavior: "smooth" }); } }
+  };
+}
+
+/* ---------- scratchpad + cheat sheet ---------- */
+function renderScratch() {
+  $("main").innerHTML = `<section class="card"><div class="eyebrow">Tools</div><h2 style="font-size:26px;font-weight:800;margin-top:4px">Scratchpad</h2><p class="why" style="margin:6px 0 0">Run anything against the Rooted data. Every run starts from a fresh copy, so experiment freely. Try things you're unsure about before using them in a task.</p></section>
+  <section class="card editor"><textarea id="sql" spellcheck="false" aria-label="Your SQL">${esc(drafts.scratch ?? "SELECT status, COUNT(*) AS customers\nFROM customers\nGROUP BY status;")}</textarea>
+  <div class="btns"><button class="btn primary" id="runBtn">Run</button><span class="kbd">Ctrl+Enter run</span></div><div id="fb"></div><div class="result" id="out"></div></section>`;
+  const ta = $("sql"); const t = { id: "scratch", kind: "select" };
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doRun(t); } else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"); } });
+  ta.addEventListener("input", () => { drafts.scratch = ta.value; ls.set("drafts", drafts); });
+  $("runBtn").onclick = () => doRun(t);
+  cur.task = null; doRun(t);
+}
+function renderCheat() {
+  const rows = [
+    ["Pick columns", "SELECT first_name, email FROM customers;", 1],
+    ["Filter rows", "SELECT * FROM orders WHERE amount > 50 AND channel = 'email';", 2],
+    ["Range, list", "WHERE amount BETWEEN 20 AND 30\nWHERE customer_id IN (12, 27, 45)", 2],
+    ["Text patterns", "WHERE email LIKE '%@gmail.com'", 3],
+    ["Unique, sort, top N", "SELECT DISTINCT city FROM customers ORDER BY city;\nORDER BY amount DESC, order_id LIMIT 10 OFFSET 10", 4],
+    ["Join", "SELECT o.order_id, c.email\nFROM orders o\nJOIN customers c ON o.customer_id = c.customer_id;", 5],
+    ["Never did X", "SELECT c.email FROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id\nWHERE o.order_id IS NULL;", 6],
+    ["Missing values", "WHERE phone IS NULL\nCOALESCE(phone, 'none')", 7],
+    ["Calculations", "ROUND(amount / 1.2, 2) AS ex_vat\nfirst_name || ' ' || last_name\nSUBSTR(order_date, 1, 7)\nDATE('2026-11-01', '-60 days')", 8],
+    ["Totals", "SELECT COUNT(*), SUM(amount), AVG(amount), COUNT(DISTINCT customer_id) FROM orders;", 9],
+    ["Per group", "SELECT source, COUNT(*) FROM customers\nGROUP BY source HAVING COUNT(*) > 10;", 10],
+    ["Count several things", "SUM(CASE WHEN event_type = 'open' THEN 1 ELSE 0 END) AS opens\nROUND(100.0 * opens / sends, 1)", 11],
+    ["Change data", "INSERT INTO t (a, b) VALUES (1, 'x');\nUPDATE t SET a = 2 WHERE b = 'x';\nDELETE FROM t WHERE a = 2;", 12],
+    ["Tables", "CREATE TABLE t (a INTEGER, b TEXT);\nCREATE TABLE seg AS SELECT ...;\nALTER TABLE t ADD COLUMN c TEXT;\nDROP TABLE t;", 13],
+  ];
+  $("main").innerHTML = `<section class="card"><div class="eyebrow">Tools</div><h2 style="font-size:26px;font-weight:800;margin-top:4px">Cheat sheet</h2>
+  <p class="why" style="margin:6px 0 12px">Write clauses in this order: <code>SELECT</code> <code>FROM</code> <code>JOIN</code> <code>WHERE</code> <code>GROUP BY</code> <code>HAVING</code> <code>ORDER BY</code> <code>LIMIT</code>. The database runs them FROM first, SELECT nearly last.</p>
+  <div style="overflow-x:auto"><table class="ref"><tr><th>To</th><th>Write</th><th>Level</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td><pre style="padding:6px 8px">${hl(r[1])}</pre></td><td><button class="btn ghost" style="padding:2px 8px" data-lv2="l${r[2]}">${r[2]}</button></td></tr>`).join("")}</table></div>
+  <h4 style="margin-top:16px">Gotchas that catch everyone</h4>
+  <ul class="lesson" style="padding-left:20px;margin-top:6px"><li><code>= NULL</code> never matches; use <code>IS NULL</code>.</li><li><code>3 / 4</code> is 0 in SQLite. Use <code>100.0 *</code> to get a rate.</li><li>Joins multiply rows: one customer with 5 orders appears 5 times. Use <code>COUNT(DISTINCT ...)</code> for people.</li><li>An alias from SELECT can't be used in WHERE. Repeat the calculation, or filter in HAVING.</li><li>UPDATE or DELETE without WHERE hits every row. Run it as a SELECT first.</li></ul></section>`;
+  $("main").onclick = e => { const b = e.target.closest("[data-lv2]"); if (b) goLevel(b.dataset.lv2); };
+}
+
+/* ---------- boot ---------- */
+(async () => {
+  renderNav();
+  try { await initEngine(); } catch (e) { $("main").innerHTML = ""; return; }
+  renderSchema();
+  if (cur.level !== "scratch" && cur.level !== "cheat" && !lvOf(cur.level)) cur = { level: "l1", task: "1.1" };
+  renderMain();
+  initCaps();
+})();
+</script>
